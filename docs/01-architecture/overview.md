@@ -6,7 +6,7 @@
 
 ## 1. Структура Cargo workspace
 
-Рабочее пространство состоит из семи крейтов с однонаправленным графом зависимостей: слой CLI и FFI использует валидатор схемы и асинхронный рантайм, а криптография и TLS вынесены в изолированные модули.
+Рабочее пространство состоит из шести крейтов с однонаправленным графом зависимостей: слой CLI и FFI использует валидатор схемы и асинхронный рантайм, а криптография и TLS вынесены в изолированные модули.
 
 ```mermaid
 flowchart TD
@@ -16,7 +16,6 @@ flowchart TD
     ffi --> rt
     rt --> cfg
     rt --> tls["core-tls (TLS 1.3, uTLS, REALITY, ECH, QUIC)"]
-    rt --> exp["core-experimental (bbolt-хранилище cache.db)"]
     tls --> crypto["core-crypto (pure-Rust CryptoProvider, ISA SIMD, AF_ALG)"]
 ```
 
@@ -24,11 +23,10 @@ flowchart TD
 |---|---|---|
 | `core-cli` | Точка входа бинарника `tachyon-core`: разбор аргументов, загрузка/слияние JSON-конфигов (`-c`, `-C`), `check`, `run`, `reload-preview`, `api`, `generate`, `format`, `merge`, `rule-set`, `fptn`, `subscription`. | Единственная точка конструирования Tokio runtime для CLI; подъём мягкого лимита `RLIMIT_NOFILE` (до `min(rlim_max, 65535)`); шим `fmaximum_num` для soft-float `arm`/`mips`; опциональная фича `allocstat`. |
 | `core-config` | Строгая валидация конфигурации, нормализация диагностик, декодер/энкодер бинарных наборов правил `.srs` (v1–v5), парсер подписок/URI, расшифровка подписок `Happ`, разбор токенов `fptn:`/`fptnb:`, схема `desync` и VLESS `encryption`. | Не эмитирует сообщения в формате Go `encoding/json` — преобразует диагностику к собственному формату с указанием JSON-пути, ожидаемого и фактического типа. |
-| `core-runtime` | Плоскость данных и управления: все входящие и исходящие обработчики, маршрутизатор, DNS-сервис, FakeIP, Zero-Copy `mmap` наборы правил `.trs`, аппаратная адаптация, `cache_file`, Clash/Tachyon REST API, телеметрия, логирование, NTP, сетевые пространства имён Linux, C ABI (`ffi`). | Единый экземпляр `BoxInstance`; атомарная горячая перезагрузка `reload_in_place`; изоляция состояния per-router; сборка в `staticlib` для Apple `TachyonCore.xcframework`. |
+| `core-runtime` | Плоскость данных и управления: все входящие и исходящие обработчики, маршрутизатор, DNS-сервис, FakeIP, Zero-Copy `mmap` наборы правил `.trs`, аппаратная адаптация, `cache_file`, Clash/Tachyon REST API, телеметрия, логирование, NTP, сетевые пространства имён Linux, C ABI (`ffi`). | Единый экземпляр `BoxInstance`; атомарная горячая перезагрузка `reload_in_place`; изоляция состояния per-router; модуль `bbolt` — байтово совместимое с `go.etcd.io/bbolt` хранилище `cache.db`; сборка в `staticlib` для Apple `TachyonCore.xcframework`. |
 | `core-crypto` | `no_std + alloc` криптографический провайдер для `rustls` и `quinn` на базе RustCrypto без C-зависимостей. | Runtime ISA-диспетчеризация (`VAES`/`VPCLMULQDQ`, `AES-NI`/`PCLMULQDQ`, `AVX2`/`SSE2`, `ARMv8` AES/PMULL/`NEON`), Linux `AF_ALG` с автокалибровкой, постквантовый обмен ключами `X25519MLKEM768` и верификация подписей FIPS 204 (`ML-DSA-44/65/87`). |
 | `core-tls` | Собственный асинхронный стек TLS 1.3 (клиент и сервер), таблицы отпечатков uTLS ClientHello, протокол REALITY, ECH (RFC 9849 + pure-Rust HPKE RFC 9180), сжатие сертификатов (RFC 8879), ring-free QUIC-бэкенд для `quinn`. | Поддержка временных X.509 v1 сертификатов REALITY, двухпоколенный lock-free Bloom-фильтр защиты от повторов (16 KiB), корректировка времени через NTP-смещение. |
 | `core-ffi` | Нативная JNI-обёртка (`cdylib`, `libtachyon.so`) для встраивания ядра в процесс Android `VpnService` (`org.tachyon.vpn.TachyonCore`). | Инъекция платформенных параметров (`tun` `fd`, `protect_path`, `log.output`) после прохождения строгой валидации `core-config`; автоматическое исключение `ntp` без `protect_path` для предотвращения петли через TUN. |
-| `core-experimental` | Потоковый читальщик и атомарный писатель B+tree-файлов, байтово совместимый с `go.etcd.io/bbolt` (`MAGIC = 0xED0CDAED`, версия 2). | Потоковая запись буфером 32 KiB без полной буферизации файла в RAM; поддержка overflow-страниц и многоуровневых branch-страниц. |
 
 ### Вендорированные патчи транспортного уровня
 

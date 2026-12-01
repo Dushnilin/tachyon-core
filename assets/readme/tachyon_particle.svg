@@ -28,7 +28,7 @@
     <rect x="0" y="0" width="368" height="92" rx="12" fill="#19191b" stroke="#38bdf8" stroke-width="1" stroke-opacity="0.5"/>
     <text x="20" y="30" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="500">core-runtime</text>
     <text x="20" y="54" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">Data Plane: инбаунды, аутбаунды, роутер и DNS</text>
-    <text x="20" y="74" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">.trs mmap · splice · adaptive RAM</text>
+    <text x="20" y="74" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">.trs mmap · splice · cache.db · adaptive RAM</text>
   </g>
 
   <g transform="translate(32, 196)">
@@ -47,8 +47,8 @@
 
   <g transform="translate(800, 196)">
     <rect x="0" y="0" width="368" height="92" rx="12" fill="#19191b" stroke="#2e2e32" stroke-width="1"/>
-    <text x="20" y="30" fill="#ededed" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="500">core-ffi &amp; core-experimental</text>
-    <text x="20" y="54" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">Мобильные биндинги JNI / C-FFI и база bbolt</text>
-    <text x="20" y="74" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">libtachyon.so · XCFramework · cache.db</text>
+    <text x="20" y="30" fill="#ededed" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="500">core-ffi</text>
+    <text x="20" y="54" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">Мобильные биндинги JNI / C-FFI</text>
+    <text x="20" y="74" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">libtachyon.so · XCFramework</text>
   </g>
 </svg>

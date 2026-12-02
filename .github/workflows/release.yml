@@ -105,7 +105,7 @@ jobs:
             budget: 20971520
           - name: apple
             target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-15
             is_apple_bundle: true
             budget: 16777216
           # Android NDK targets (Bionic PIE binary & libtachyon.so JNI library, API 24+, 16 KB page alignment)
@@ -493,6 +493,8 @@ jobs:
           name: "tachyon-core ${{ inputs.tag || github.ref_name }}"
           tag_name: ${{ inputs.tag || github.ref_name }}
           body_path: notes.md
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          make_latest: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
           files: |
             artifacts/*.tar.gz
             artifacts/*.ipk
@@ -508,6 +510,8 @@ jobs:
           name: "tachyon-core ${{ inputs.tag || github.ref_name }}"
           tag_name: ${{ inputs.tag || github.ref_name }}
           body_path: notes.md
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          make_latest: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
           files: |
             artifacts/*.tar.gz
             artifacts/*.ipk
@@ -518,7 +522,7 @@ jobs:
           fail_on_unmatched_files: false
 
       - name: Trigger tachyon-proxy and tachyon-desync rebuilds
-        if: ${{ env.PUBLIC_TOKEN != '' }}
+        if: ${{ env.PUBLIC_TOKEN != '' && !contains(inputs.tag || github.ref_name, '-') }}
         run: |
           for repo in Dushnilin/tachyon-proxy Dushnilin/tachyon-desync; do
             curl -fsSL -X POST \

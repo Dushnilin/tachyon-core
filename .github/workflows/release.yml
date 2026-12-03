@@ -328,10 +328,11 @@ jobs:
               cp "$bin" "./${name}"
               sha256sum "./${name}" > "./${name}.sha256"
               tar -czf "${name}.tar.gz" "./${name}"
+              sha256sum "./${name}.tar.gz" >> "./${name}.sha256"
             done
-            cargo rustc -p core-runtime --release --target aarch64-apple-ios --crate-type staticlib \
+            cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios --crate-type staticlib \
               -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
-            cargo rustc -p core-runtime --release --target aarch64-apple-ios-sim --crate-type staticlib \
+            cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios-sim --crate-type staticlib \
               -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
             rm -rf /tmp/ios-headers ./TachyonCore.xcframework
             mkdir -p /tmp/ios-headers
@@ -353,15 +354,37 @@ jobs:
           cp "$bin" "./${name}"
           sha256sum "./${name}" > "./${name}.sha256"
           tar -czf "${name}.tar.gz" "./${name}"
+          sha256sum "./${name}.tar.gz" >> "./${name}.sha256"
           case "${{ matrix.target }}" in
             *-linux-musl*)
               python3 scripts/build_openwrt_pkg.py \
                 --bin "$bin" \
                 --arch "${{ matrix.name }}" \
                 --version "$ver" \
+                --edition full \
                 --out-ipk "./${name}.ipk" \
                 --out-apk "./${name}.apk"
               sha256sum "./${name}.ipk" "./${name}.apk" >> "./${name}.sha256"
+
+              cargo build -p core-cli --release --no-default-features --features light --target ${{ matrix.target }} \
+                -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+              light_name="tachyon-core-${{ matrix.name }}-${ver}_light"
+              light_budget=$(( ${{ matrix.budget || env.SIZE_BUDGET }} - 1048576 ))
+              light_size=$(wc -c < "$bin" | tr -d ' ')
+              echo "${{ matrix.name }} (light): $light_size bytes, budget $light_budget"
+              test "$light_size" -le "$light_budget"
+              cp "$bin" "./${light_name}"
+              sha256sum "./${light_name}" >> "./${name}.sha256"
+              tar -czf "${light_name}.tar.gz" "./${light_name}"
+              sha256sum "./${light_name}.tar.gz" >> "./${name}.sha256"
+              python3 scripts/build_openwrt_pkg.py \
+                --bin "$bin" \
+                --arch "${{ matrix.name }}" \
+                --version "$ver" \
+                --edition light \
+                --out-ipk "./${light_name}.ipk" \
+                --out-apk "./${light_name}.apk"
+              sha256sum "./${light_name}.ipk" "./${light_name}.apk" >> "./${name}.sha256"
               ;;
             aarch64-linux-android|armv7-linux-androideabi|x86_64-linux-android)
               case "${{ matrix.target }}" in
@@ -369,7 +392,7 @@ jobs:
                 armv7-linux-androideabi) abi="armeabi-v7a" ;;
                 x86_64-linux-android) abi="x86_64" ;;
               esac
-              cargo rustc -p core-ffi --release --target ${{ matrix.target }} --crate-type cdylib \
+              cargo rustc -p core-ffi --release --no-default-features --features client --target ${{ matrix.target }} --crate-type cdylib \
                 -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
               so_name="libtachyon-${abi}.so"
               cp "target/${{ matrix.target }}/release/libtachyon.so" "./${so_name}"

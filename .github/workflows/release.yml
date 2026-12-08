@@ -508,6 +508,7 @@ jobs:
           git push origin "${tag}" --force
 
       - name: Publish release to public repository (${{ env.PUBLIC_REPO }})
+        id: upload_public_release
         if: ${{ env.PUBLIC_TOKEN != '' && github.repository != env.PUBLIC_REPO }}
         uses: softprops/action-gh-release@v3
         with:
@@ -516,8 +517,8 @@ jobs:
           name: "tachyon-core ${{ inputs.tag || github.ref_name }}"
           tag_name: ${{ inputs.tag || github.ref_name }}
           body_path: notes.md
+          draft: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
-          make_latest: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
           files: |
             artifacts/*.tar.gz
             artifacts/*.ipk
@@ -527,14 +528,36 @@ jobs:
             artifacts/SHA256SUMS
           fail_on_unmatched_files: false
 
+      - name: Publish public release atomically (${{ env.PUBLIC_REPO }})
+        if: ${{ env.PUBLIC_TOKEN != '' && github.repository != env.PUBLIC_REPO }}
+        env:
+          GH_TOKEN: ${{ env.PUBLIC_TOKEN }}
+          RELEASE_ID: ${{ steps.upload_public_release.outputs.id }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          MAKE_LATEST: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
+        run: |
+          set -euo pipefail
+          rid="${RELEASE_ID}"
+          if [[ -z "$rid" ]]; then
+            rid="$(gh api "repos/${PUBLIC_REPO}/releases?per_page=30" --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+          fi
+          if [[ -z "$rid" ]]; then
+            echo "Failed to resolve public release ID for ${RELEASE_TAG}" >&2
+            exit 1
+          fi
+          gh api -X PATCH "repos/${PUBLIC_REPO}/releases/${rid}" \
+            -F draft=false \
+            -f make_latest="${MAKE_LATEST}"
+
       - name: Publish release to current repository
+        id: upload_private_release
         uses: softprops/action-gh-release@v3
         with:
           name: "tachyon-core ${{ inputs.tag || github.ref_name }}"
           tag_name: ${{ inputs.tag || github.ref_name }}
           body_path: notes.md
+          draft: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
-          make_latest: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
           files: |
             artifacts/*.tar.gz
             artifacts/*.ipk
@@ -543,6 +566,26 @@ jobs:
             artifacts/libtachyon-*.so
             artifacts/SHA256SUMS
           fail_on_unmatched_files: false
+
+      - name: Publish current repository release atomically
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.upload_private_release.outputs.id }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          MAKE_LATEST: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
+        run: |
+          set -euo pipefail
+          rid="${RELEASE_ID}"
+          if [[ -z "$rid" ]]; then
+            rid="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+          fi
+          if [[ -z "$rid" ]]; then
+            echo "Failed to resolve release ID for ${RELEASE_TAG}" >&2
+            exit 1
+          fi
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${rid}" \
+            -F draft=false \
+            -f make_latest="${MAKE_LATEST}"
 
       - name: Trigger tachyon-proxy and tachyon-desync rebuilds
         if: ${{ env.PUBLIC_TOKEN != '' && !contains(inputs.tag || github.ref_name, '-') }}

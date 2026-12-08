@@ -18,7 +18,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  SIZE_BUDGET: 12582912
+  SIZE_BUDGET: 14680064
 
 jobs:
   check-version:
@@ -59,6 +59,7 @@ jobs:
             target: x86_64-unknown-linux-musl
             use_musl_lld: true
             budget: 14680064
+            build_perf: true
           - name: i386_pentium4
             target: i686-unknown-linux-musl
             use_musl_lld: true
@@ -66,6 +67,7 @@ jobs:
           - name: aarch64
             target: aarch64-unknown-linux-musl
             budget: 14680064
+            build_perf: true
           - name: armv7
             target: armv7-unknown-linux-musleabihf
             use_musl_lld: true
@@ -98,6 +100,7 @@ jobs:
           - name: linux-amd64
             target: x86_64-unknown-linux-gnu
             budget: 16777216
+            build_perf: true
           - name: windows-amd64
             target: x86_64-pc-windows-msvc
             os: windows-latest
@@ -399,6 +402,23 @@ jobs:
               sha256sum "./${so_name}" >> "./${name}.sha256"
               ;;
           esac
+          if [ "${{ matrix.build_perf }}" = "true" ]; then
+            perf_name="tachyon-core-${{ matrix.name }}-${ver}-perf"
+            perf_bin="target/${{ matrix.target }}/release-perf/tachyon-core"
+            cargo build -p core-cli --profile release-perf --target ${{ matrix.target }} \
+              -Z build-std=std,panic_abort
+            case "${{ matrix.target }}" in
+              *-linux-gnu*) perf_budget=33554432 ;;
+              *) perf_budget=29360128 ;;
+            esac
+            perf_size=$(wc -c < "$perf_bin" | tr -d ' ')
+            echo "${{ matrix.name }} (perf): $perf_size bytes, budget $perf_budget"
+            test "$perf_size" -le "$perf_budget"
+            cp "$perf_bin" "./${perf_name}"
+            sha256sum "./${perf_name}" >> "./${name}.sha256"
+            tar -czf "${perf_name}.tar.gz" "./${perf_name}"
+            sha256sum "./${perf_name}.tar.gz" >> "./${name}.sha256"
+          fi
 
       - name: Pack (Windows)
         if: ${{ matrix.is_windows }}

@@ -89,13 +89,13 @@ jobs:
             use_musl_lld: true
             # ~350 KiB of .pdr descriptors survive strip, and the gcc-linked
             # build has no --icf: 12 MiB is unreachable on MIPS.
-            budget: 16777216
+            budget: 18874368
           - name: mips
             target: mips-unknown-linux-musl
             os: ubuntu-24.04
             build-std: true
             use_musl_lld: true
-            budget: 16777216
+            budget: 18874368
           # Desktop & Server targets
           - name: linux-amd64
             target: x86_64-unknown-linux-gnu

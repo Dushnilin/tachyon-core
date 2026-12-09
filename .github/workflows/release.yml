@@ -488,12 +488,6 @@ jobs:
             echo "## tachyon-core v${ver}"
             echo ""
             tail -n +2 section.md
-            echo ""
-            echo "### SHA-256"
-            echo ""
-            echo "\`\`\`text"
-            cat artifacts/SHA256SUMS
-            echo "\`\`\`"
             if [ -n "$prev" ]; then
               echo ""
               echo "Изменения: https://github.com/${PUBLIC_REPO}/compare/${prev}...${tag}"

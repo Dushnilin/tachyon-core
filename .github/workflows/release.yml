@@ -108,7 +108,7 @@ jobs:
             budget: 20971520
           - name: apple
             target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-15-intel
             is_apple_bundle: true
             budget: 16777216
           # Android NDK targets (Bionic PIE binary & libtachyon.so JNI library, API 24+, 16 KB page alignment)

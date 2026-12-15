@@ -106,10 +106,18 @@ jobs:
             os: windows-latest
             is_windows: true
             budget: 20971520
-          - name: apple
+          - name: darwin-arm64
             target: aarch64-apple-darwin
-            os: macos-15-intel
-            is_apple_bundle: true
+            os: macos-15
+            budget: 16777216
+          - name: darwin-amd64
+            target: x86_64-apple-darwin
+            os: macos-15
+            budget: 16777216
+          - name: ios-xcframework
+            target: aarch64-apple-ios
+            os: macos-15
+            is_ios_xcframework: true
             budget: 16777216
           # Android NDK targets (Bionic PIE binary & libtachyon.so JNI library, API 24+, 16 KB page alignment)
           - name: aarch64-linux-android
@@ -218,7 +226,7 @@ jobs:
         with:
           toolchain: stable
           components: rust-src
-          targets: ${{ matrix.is_apple_bundle && 'aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim' || matrix.target }}
+          targets: ${{ matrix.is_ios_xcframework && 'aarch64-apple-ios,aarch64-apple-ios-sim' || matrix.target }}
 
       - name: Toolchain (std from source)
         if: ${{ matrix.build-std }}
@@ -272,11 +280,12 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          if [ "${{ matrix.is_apple_bundle }}" = "true" ]; then
-            for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios; do
-              cargo build -p core-cli --release --target "$t" \
+          if [ "${{ matrix.is_ios_xcframework }}" = "true" ]; then
+            cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios --crate-type staticlib \
+              -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+            CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8 \
+              cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios-sim --crate-type staticlib \
                 -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
-            done
           else
             cargo build -p core-cli --release --target ${{ matrix.target }} \
               -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
@@ -286,12 +295,11 @@ jobs:
         shell: bash
         run: |
           budget="${{ matrix.budget || env.SIZE_BUDGET }}"
-          if [ "${{ matrix.is_apple_bundle }}" = "true" ]; then
-            for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios; do
-              bin="target/${t}/release/tachyon-core"
-              size=$(wc -c < "$bin" | tr -d ' ')
-              echo "${t}: $size bytes, budget $budget"
-              test "$size" -le "$budget"
+          if [ "${{ matrix.is_ios_xcframework }}" = "true" ]; then
+            for t in aarch64-apple-ios aarch64-apple-ios-sim; do
+              lib="target/${t}/release/libcore_runtime.a"
+              size=$(wc -c < "$lib" | tr -d ' ')
+              echo "${t} staticlib: $size bytes"
             done
           elif [ "${{ matrix.is_windows }}" = "true" ]; then
             bin="target/${{ matrix.target }}/release/tachyon-core.exe"
@@ -309,9 +317,9 @@ jobs:
         if: ${{ runner.os != 'Windows' }}
         shell: bash
         run: |
-          if [ "${{ matrix.is_apple_bundle }}" = "true" ]; then
-            for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios; do
-              file "target/${t}/release/tachyon-core"
+          if [ "${{ matrix.is_ios_xcframework }}" = "true" ]; then
+            for t in aarch64-apple-ios aarch64-apple-ios-sim; do
+              lipo -info "target/${t}/release/libcore_runtime.a"
             done
           else
             file "target/${{ matrix.target }}/release/tachyon-core"
@@ -322,21 +330,7 @@ jobs:
         shell: bash
         run: |
           ver="${{ inputs.tag || github.ref_name }}"
-          if [ "${{ matrix.is_apple_bundle }}" = "true" ]; then
-            for pair in "darwin-arm64:aarch64-apple-darwin" "darwin-amd64:x86_64-apple-darwin" "ios-arm64:aarch64-apple-ios"; do
-              arch_name="${pair%%:*}"
-              triple="${pair#*:}"
-              name="tachyon-core-${arch_name}-${ver}"
-              bin="target/${triple}/release/tachyon-core"
-              cp "$bin" "./${name}"
-              sha256sum "./${name}" > "./${name}.sha256"
-              tar -czf "${name}.tar.gz" "./${name}"
-              sha256sum "./${name}.tar.gz" >> "./${name}.sha256"
-            done
-            cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios --crate-type staticlib \
-              -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
-            cargo rustc -p core-runtime --release --no-default-features --features client --target aarch64-apple-ios-sim --crate-type staticlib \
-              -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+          if [ "${{ matrix.is_ios_xcframework }}" = "true" ]; then
             rm -rf /tmp/ios-headers ./TachyonCore.xcframework
             mkdir -p /tmp/ios-headers
             cp include/tachyon_core.h /tmp/ios-headers/
@@ -349,7 +343,7 @@ jobs:
               -output ./TachyonCore.xcframework
             xcf_archive="tachyon-core-ios-xcframework-${ver}.tar.gz"
             tar -czf "./${xcf_archive}" ./TachyonCore.xcframework
-            sha256sum "./${xcf_archive}" >> "./tachyon-core-ios-arm64-${ver}.sha256"
+            sha256sum "./${xcf_archive}" > "./tachyon-core-ios-xcframework-${ver}.sha256"
             exit 0
           fi
           name="tachyon-core-${{ matrix.name }}-${ver}"

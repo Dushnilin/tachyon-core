@@ -424,6 +424,7 @@ jobs:
           cp "$bin" "./tachyon-core.exe"
           sha256sum "./tachyon-core.exe" > "./${name}.sha256"
           powershell -Command "Compress-Archive -Path './tachyon-core.exe' -DestinationPath '${name}.zip'"
+          sha256sum "./${name}.zip" >> "./${name}.sha256"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -445,6 +446,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       PUBLIC_REPO: Dushnilin/tachyon-core
       PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN || secrets.PRIVATE_REPO_TOKEN || github.token }}
@@ -462,9 +465,21 @@ jobs:
       - name: One checksum file for everything
         run: |
           cd artifacts
-          cat ./*.sha256 > SHA256SUMS
+          cat ./*.sha256 | sed -E 's|^([0-9a-fA-F]+[[:space:]]+)\./|\1|' > SHA256SUMS
           rm -f ./*.sha256
           cat SHA256SUMS
+
+      - name: Attest build provenance for archives, packages, and binaries
+        if: ${{ github.repository == env.PUBLIC_REPO }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: artifacts/SHA256SUMS
+
+      - name: Attest build provenance for SHA256SUMS manifest
+        if: ${{ github.repository == env.PUBLIC_REPO }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: artifacts/SHA256SUMS
       - name: The notes for this version, not the whole file
         run: |
           tag="${{ inputs.tag || github.ref_name }}"
@@ -499,7 +514,7 @@ jobs:
           git clone "https://x-access-token:${SYNC_TOKEN}@github.com/${PUBLIC_REPO}.git" /tmp/public-repo
           # Keep frozen historical source tree in public repo; replace only public documentation, changelog, license & benchmark reports
           rm -rf /tmp/public-repo/docs /tmp/public-repo/COMPAT.md /tmp/public-repo/lx-specs
-          for item in README.md README.en.md CHANGELOG.md BENCHMARK.md BENCHMARK.html LICENSE assets docs; do
+          for item in README.md README.en.md SECURITY.md CHANGELOG.md BENCHMARK.md BENCHMARK.html LICENSE assets docs; do
             if [ -e "$item" ]; then
               cp -a "$item" /tmp/public-repo/
             fi

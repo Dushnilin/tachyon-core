@@ -1,5 +1,5 @@
 TACHYON CORE BINARY LICENSE
-Version 1.0, October 2026
+Version 1.1, December 2026
 
 Copyright (c) 2026 Dushnilin. All rights reserved.
 
@@ -46,15 +46,35 @@ from Licensor, you SHALL NOT:
       upon the Software or its documentation;
   (d) reverse engineer, decompile, disassemble, or otherwise attempt to derive
       or reconstruct the source code, underlying ideas, algorithms, file
-      formats, or non-public APIs of the Software, except and only to the
-      extent that such activity is expressly permitted by applicable mandatory
-      law notwithstanding this limitation;
+      formats, or non-public APIs of the Software, except (i) as expressly
+      permitted by Section 3.1 (Authorized Non-Commercial Security & Network
+      Verification), or (ii) to the extent expressly permitted by applicable
+      mandatory law notwithstanding this limitation;
   (e) remove, alter, obscure, or falsify any copyright, trademark, attribution,
       version, or other proprietary notices contained in or displayed by the
       Software;
   (f) use the "Tachyon", "Tachyon Core", or "tachyon-core" name, logo, or
       branding to endorse or promote any third-party product or service, or
       misrepresent the origin or authorship of the Software.
+
+3.1. AUTHORIZED NON-COMMERCIAL SECURITY & NETWORK VERIFICATION
+Notwithstanding Section 3(d), Licensor expressly permits users and independent
+security researchers to inspect and audit official, unmodified release binaries
+of the Software for non-commercial security verification and traffic transparency
+testing, including:
+  (a) black-box and sandboxed runtime verification (such as Linux network
+      namespaces, containers, egress firewall allowlists, packet capture,
+      socket inspection, and system-call tracing);
+  (b) static binary inspection, string/section analysis, and disassembly
+      conducted strictly to verify the absence of undocumented network
+      connections, telemetry, credential harvesting, or unauthorized traffic
+      modification, or to identify and report security vulnerabilities.
+
+This permission does NOT authorize you to: (1) publish or redistribute
+modified binaries, binary patches, or reconstructed source code; (2) extract,
+reuse, or incorporate proprietary implementations or internal designs into
+derivative or competing products; or (3) bypass any other restriction of
+Section 3. Vulnerability reporting guidelines are published in SECURITY.md.
 
 4. HISTORICAL OPEN-SOURCE RELEASES
 Source code and binaries of versions up to and including v0.1.2 that were

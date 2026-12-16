@@ -10,6 +10,7 @@
 - [Криптография и TLS](01-architecture/crypto-and-tls.md) — криптостек на чистом Rust без C/CGO, динамический выбор инструкций CPU (`VAES`/`AVX2`/`AES-NI`/`SSE2`, `ARMv8`/`NEON`, soft-float), ускорение через `AF_ALG`, TLS 1.3, профили uTLS, REALITY (X25519 и постквантовый `X25519MLKEM768`), ECH и QUIC.
 - [Память и аппаратная адаптация](01-architecture/memory-and-hardware.md) — автоматическое масштабирование под профили ОЗУ (16–32 MiB MIPS/ARMv6, 50 MiB iOS Jetsam, 64–512 MiB маршрутизаторы, серверы), уровни давления памяти, учёт `cgroup` и защита флеш-памяти от износа.
 - [Маршрутизация и DNS](01-architecture/routing-and-dns.md) — порядок вычисления правил, неразрушающий сниффер протоколов, FakeIP (IPv4/IPv6), конвейер DNS (LRU-кэш, RDRC, optimistic, fallback, mDNS), бинарные наборы правил `.trs` (`mmap`) / `.srs` и расписания `time_window`.
+- [Безопасность, сетевая прозрачность и самоаудит](01-architecture/security-and-transparency.md) - гарантии отсутствия телеметрии и Root CA, полный перечень исходящих подключений, проверка `SHA256SUMS` и SLSA-аттестаций (`gh attestation verify`), а также пошаговый аудит в изоляции (`netns` + `nftables` egress-whitelist + `tcpdump` + `strace`).
 
 ### 2. Конфигурация
 

@@ -48,6 +48,9 @@ ExecReload=/bin/kill -HUP $MAINPID
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tachyon-core /var/log/tachyon-core /tmp
 
 # Ограничения и надёжность
 LimitNOFILE=65535
@@ -250,3 +253,4 @@ sudo sysctl --system
 - Для локального клиента без прав `root` используйте инбаунд `mixed` (`127.0.0.1:2080`).
 - Для перехвата всего трафика хоста используйте `tun` с `auto_route: true` и `strict_route: true` (требуется `CAP_NET_ADMIN` и `/dev/net/tun`).
 - Проверяйте корректность маршрутизации и отсутствие утечек через `POST /tachyon/route-check`, `POST /tachyon/connection-test` и `GET /tachyon/leak`.
+- Для независимой проверки сетевой активности бинарника в изоляции (`netns` + строгий `nftables` egress-whitelist + `tcpdump` + `strace`) используйте пошаговое руководство [Безопасность, сетевая прозрачность и самоаудит](../01-architecture/security-and-transparency.md).

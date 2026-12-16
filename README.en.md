@@ -17,13 +17,14 @@
   <a href="https://github.com/Dushnilin/tachyon-core/releases/latest">Release Builds</a> ·
   <a href="./BENCHMARK.md">Benchmark Report</a> ·
   <a href="./BENCHMARK.html">Interactive Dashboard</a> ·
+  <a href="./SECURITY.md">Security & Audit</a> ·
   <a href="./docs/README.md">Documentation</a>
 </p>
 
 > [!IMPORTANT]
 > **Release Distribution Model Starting with `v0.1.3` (Builds-Only Releases)**
 >
-> The source tree in this public repository (`Dushnilin/tachyon-core`) is frozen at the historical `v0.1.2` snapshot. Starting with version `v0.1.3`, active development takes place in a private repository, and only prebuilt release artifacts (static `musl` binaries, `.ipk` / `.apk` router packages, desktop archives, Android JNI libraries, and iOS XCFrameworks), `SHA256SUMS` checksums, documentation, changelogs, and benchmark reports are automatically published here via GitHub Actions.
+> The source tree in this public repository (`Dushnilin/tachyon-core`) is frozen at the historical `v0.1.2` snapshot. Starting with version `v0.1.3`, active development takes place in a private repository, and only prebuilt release artifacts (static `musl` binaries, `.ipk` / `.apk` router packages, desktop archives, Android JNI libraries, and iOS XCFrameworks), `SHA256SUMS` checksums, cryptographic SLSA build provenance attestations, documentation, changelogs, and benchmark reports are automatically published here via GitHub Actions. See [SECURITY.md](SECURITY.md) and [Security, Network Transparency, and Self-Audit](docs/en/01-architecture/security-and-transparency.md) for verification instructions.
 
 ---
 
@@ -255,12 +256,33 @@ If Tachyon is useful in your infrastructure or daily workflow, you can support o
 
 ---
 
+## Security, Verifiability & Network Transparency
+
+Because releases from `v0.1.3` onward ship without public source code, `tachyon-core` provides concrete guarantees and reproducible verification tools at the build provenance, OS isolation, and packet layers:
+
+- **Zero telemetry and zero auto-update beacons:** no usage analytics, crash-reporting callbacks, hidden developer hosts, or background binary updates exist in the binary.
+- **No system Root CA injection:** `tachyon-core` never installs or requires a custom Root CA in the OS trust store. End-to-end TLS/HTTPS payloads remain encrypted between client apps and destination servers.
+- **Config-driven outbound connections only:** every external connection comes exclusively from explicit user configuration (configured outbounds/endpoints, DNS servers, remote `rule_set` URLs, `urltest` probes defaulting to `gstatic.com/generate_204`, `ntp` if enabled, `external_ui` download on an empty directory, or `tailscale` if enabled) or explicit API calls (`/tachyon/warp/register`, `/tachyon/dns-check`, `/tachyon/connection-test`).
+- **Verifiable CI build provenance:** official release archives, packages, and unpacked binaries are signed with GitHub Artifact Attestations (SLSA Build Provenance) in the [release workflow](.github/workflows/release.yml) and can be verified directly (available for new releases built after the workflow update; for `v0.7.7-beta.7` and earlier builds, use `SHA256SUMS` and `netns` black-box auditing):
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify /usr/bin/tachyon-core --repo Dushnilin/tachyon-core
+```
+
+- **Authorized black-box auditing:** anyone can isolate the binary in a Linux `netns` / Docker container behind an `nftables` allowlist permitting only their own proxy server IP, and verify via `tcpdump` and `strace` that zero unexpected connections occur.
+
+Full outbound connections table, ready-to-run `netns` + `nftables` script, and `strace` / `tcpdump` recipes: **[Security, Network Transparency, and Self-Audit](docs/en/01-architecture/security-and-transparency.md)** · **[SECURITY.md](SECURITY.md)**.
+
+---
+
 ## License & Legal Notice
 
-Starting with version **`v0.1.3`**, **tachyon-core** is distributed as prebuilt executable binaries under the proprietary **[TACHYON CORE BINARY LICENSE v1.0](LICENSE)** (`Copyright (c) 2026 Dushnilin. All rights reserved.`):
+Starting with version **`v0.1.3`**, **tachyon-core** is distributed as prebuilt executable binaries under the proprietary **[TACHYON CORE BINARY LICENSE v1.1](LICENSE)** (`Copyright (c) 2026 Dushnilin. All rights reserved.`):
 
 - You are granted a free license to download, install, and run unmodified official release binaries for personal non-commercial use and internal network infrastructure operations.
-- **Redistribution, repackaging, bundling into third-party firmware or packages, commercial use, sale, reverse engineering, modification, creation of derivative works, or removal of copyright notices is strictly prohibited** without prior written permission from the copyright holder.
+- **Non-commercial security and network transparency auditing is explicitly permitted (Section 3.1):** users and independent researchers may inspect official unmodified binaries using `netns`, `nftables`, `tcpdump`, `strace`, static binary analysis, and disassembly strictly to verify the absence of undocumented network activity, telemetry, or security vulnerabilities.
+- **Redistribution, repackaging, bundling into third-party firmware or packages, commercial use, sale, publishing modified binaries or reconstructed source code, creation of derivative works, or removal of copyright notices is strictly prohibited** without prior written permission from the copyright holder.
 - Historical releases up to and including `v0.1.2` remain governed by the `GPL-3.0-only` license under which they were originally published.
 
 **Disclaimer:**

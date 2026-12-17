@@ -1,37 +1,37 @@
 # Проводные спецификации протоколов и матрица совместимости
 
-Документ фиксирует проводные (wire) форматы, поведенческие контракты, согласование ALPN и матрицу двусторонней совместимости всех прокси- и туннельных протоколов `tachyon-core` (v0.6.2) с внешними ядрами и панелями управления.
+Документ фиксирует проводные (wire) форматы, поведенческие контракты, согласование ALPN и матрицу двусторонней совместимости всех прокси- и туннельных протоколов `tachyon-core` (`v0.7.7`) с внешними ядрами и панелями управления.
 
 ---
 
 ## 1. Сводная матрица поддержки протоколов
 
-| Протокол | Outbound | Inbound | Секция конфига | TCP | UDP | ALPN по умолчанию | Транспорты / MUX / UoT |
+| Протокол | Outbound | Inbound | Секция конфига (`tachyon/v1`) | TCP | UDP | ALPN по умолчанию | Транспорты / MUX / UoT |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **VLESS** | Да | Да | `outbounds` / `inbounds` | Да | Да (native / `xudp` / `packetaddr`) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
-| **VMess** | Да | Да | `outbounds` / `inbounds` | Да | Да (native / `xudp` / `packetaddr`) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
-| **Trojan** | Да | Да | `outbounds` / `inbounds` | Да | Да (native) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
-| **Shadowsocks** | Да | Да | `outbounds` / `inbounds` | Да | Да (native + UoT v1/v2) | — (опц. TLS/plugin) | `h2mux`, UoT v1/v2, `obfs-local`/`v2ray-plugin` |
-| **Hysteria (v1)** | Нет (только check) | Нет (только check) | `outbounds` / `inbounds` | — | — | — | Схема валидируется; runtime отклонён (используйте `hysteria2`) |
-| **Hysteria2** | Да | Да | `outbounds` / `inbounds` | Да | Да (QUIC DATAGRAM) | `h3` | Salamander, Gecko/`finalmask`, port hopping, Brutal/BBR |
-| **TUIC v5** | Да | Да | `outbounds` / `inbounds` | Да | Да (`native` / `quic` / UoT v2) | `h3` (или из `tls.alpn`) | EKM auth, 0-RTT, BBR/Cubic/Brutal |
-| **AnyTLS** | Да | Да | `outbounds` / `inbounds` | Да | Да (UoT v2 поверх сессии) | По TLS | Встроенный session-mux + `padding_scheme` |
-| **ShadowTLS v2/v3** | Да | Да | `outbounds` / `inbounds` | Да | Через вложенный `detour` | От целевого `handshake`-хоста | Маскировочный слой поверх TLS 1.3 |
-| **NaiveProxy** | Да | Да | `outbounds` / `inbounds` | Да | Да (UoT v1/v2) | `h2` (TCP) / `h3` (QUIC) | HTTP/2 и HTTP/3 CONNECT + padding |
-| **Snell v4 / v5 / v6** | Да (`v4–v6`) | Да (`v5–v6`) | `outbounds` / `inbounds` | Да | Да (native UDP forward) | — | HTTP/TLS `obfs`, пулинг `reuse`, v6 shaping |
-| **Mieru v3** | Да | Да | `outbounds` / `inbounds` | Да | Да (TCP/UDP транспорт) | — | XChaCha20-Poly1305, `server_ports` |
-| **FPTN** | Да | Да | `outbounds` / `inbounds` | Да | Да (через IP-стек `smoltcp`) | `http/1.1` | WebSocket + Protobuf/YaFF + RealityMode2 |
-| **TewFai** | Да | Да | `outbounds` / `inbounds` | Да | Да (с XOR-FEC) | `h3` (QUIC) / TLS | QUIC/TCP, X25519 + ML-KEM-768, shaper/morphing |
-| **WDTT / qWDTT / CSQTT** | Да | Да | `outbounds` / `inbounds` | Да | Да (через `smoltcp`) | — | WebRTC / DTLS / SRTP / TURN |
-| **MTProto** | Да | Да | `outbounds` / `inbounds` | Да | Нет | — (`http/1.1` для `kws`) | `mtproto`, `mtproxy`, `telegram-ws`/`kws` |
-| **OpenConnect** | Да (`outbounds`) | Да | `outbounds` / `inbounds` | Да | Да (в IP/ESP режиме) | `http/1.1` | AnyConnect CSTP, GlobalProtect, Pulse, DTLS/ESP |
-| **TrustTunnel** | Да | Да | `outbounds` / `inbounds` | Да | Да (`_udp2` CONNECT) | `h2` (TCP) / `h3` (QUIC) | HTTP/2 и HTTP/3 CONNECT |
-| **OpenVPN** | Да (`openvpn-client`) | Нет (`openvpn-server`: check) | `endpoints` | Да | Да (через `smoltcp`) | — | Static-key V1, UDP/TCP, MSS clamping |
-| **WireGuard / AWG 2.0/3.x** | Да | Через `endpoints` | `endpoints` | Да | Да (L3 IP-туннель) | — | Noise_IKpsk2, AWG 2.0/3.x, port hopping, QUIC/MASQUE |
-| **Tailscale** | Да | Через mesh / exit node | `endpoints` | Да | Да (L3 mesh) | — | Control (`ts2021`), STUN, DERP, DISCO, MagicDNS |
-| **MASQUE (RFC 9484)** | Да | Да | `outbounds` / `inbounds` | Да | Да (L3 CONNECT-IP) | `h3` / `h2` (`auto`) | Cloudflare WARP / standard, capsules, `smoltcp` |
+| **VLESS** | Да | Да | `upstreams` / `listeners` | Да | Да (native / `xudp` / `packetaddr`) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
+| **VMess** | Да | Да | `upstreams` / `listeners` | Да | Да (native / `xudp` / `packetaddr`) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
+| **Trojan** | Да | Да | `upstreams` / `listeners` | Да | Да (native) | По транспорту / TLS | `ws`, `httpupgrade`, `http`, `grpc`, `xhttp`, `h2mux` |
+| **Shadowsocks** | Да | Да | `upstreams` / `listeners` | Да | Да (native + UoT v1/v2) | - (опц. TLS/plugin) | `h2mux`, UoT v1/v2, `obfs-local`/`v2ray-plugin` |
+| **Hysteria (v1)** | Нет (только check) | Нет (только check) | `upstreams` / `listeners` | - | - | - | Схема валидируется; runtime отклонён (используйте `hysteria2`) |
+| **Hysteria2** | Да | Да | `upstreams` / `listeners` | Да | Да (QUIC DATAGRAM) | `h3` | Salamander, Gecko/`finalmask`, port hopping, Brutal/BBR |
+| **TUIC v5** | Да | Да | `upstreams` / `listeners` | Да | Да (`native` / `quic` / UoT v2) | `h3` (или из `tls.alpn`) | EKM auth, 0-RTT, BBR/Cubic/Brutal |
+| **AnyTLS** | Да | Да | `upstreams` / `listeners` | Да | Да (UoT v2 поверх сессии) | По TLS | Встроенный session-mux + `padding_scheme` |
+| **ShadowTLS v2/v3** | Да | Да | `upstreams` / `listeners` | Да | Через вложенный `via` (`detour`) | От целевого `handshake`-хоста | Маскировочный слой поверх TLS 1.3 |
+| **NaiveProxy** | Да | Да | `upstreams` / `listeners` | Да | Да (UoT v1/v2) | `h2` (TCP) / `h3` (QUIC) | HTTP/2 и HTTP/3 CONNECT + padding |
+| **Snell v4 / v5 / v6** | Да (`v4..v6`) | Да (`v5..v6`) | `upstreams` / `listeners` | Да | Да (native UDP forward) | - | HTTP/TLS `obfs`, пулинг `reuse`, v6 shaping |
+| **Mieru v3** | Да | Да | `upstreams` / `listeners` | Да | Да (TCP/UDP транспорт) | - | XChaCha20-Poly1305, `server_ports` |
+| **FPTN** | Да | Да | `upstreams` / `listeners` | Да | Да (через IP-стек `smoltcp`) | `http/1.1` | WebSocket + Protobuf/YaFF + RealityMode2 |
+| **TewFai** | Да | Да | `upstreams` / `listeners` | Да | Да (с XOR-FEC) | `h3` (QUIC) / TLS | QUIC/TCP, X25519 + ML-KEM-768, shaper/morphing |
+| **WDTT / qWDTT / CSQTT** | Да | Да | `upstreams` / `listeners` | Да | Да (через `smoltcp`) | - | WebRTC / DTLS / SRTP / TURN |
+| **MTProto** | Да | Да | `upstreams` / `listeners` | Да | Нет | - (`http/1.1` для `kws`) | `mtproto`, `mtproxy`, `telegram-ws`/`kws` |
+| **OpenConnect** | Да (`upstreams`) | Да | `upstreams` / `listeners` | Да | Да (в IP/ESP режиме) | `http/1.1` | AnyConnect CSTP, GlobalProtect, Pulse, DTLS/ESP |
+| **TrustTunnel** | Да | Да | `upstreams` / `listeners` | Да | Да (`_udp2` CONNECT) | `h2` (TCP) / `h3` (QUIC) | HTTP/2 и HTTP/3 CONNECT |
+| **OpenVPN** | Да (`openvpn-client`) | Нет (`openvpn-server`: check) | `upstreams` | Да | Да (через `smoltcp`) | - | Static-key V1, UDP/TCP, MSS clamping |
+| **WireGuard / AWG 2.0/3.x** | Да | Через `upstreams` (`peers`) | `upstreams` (`wireguard` / `awg`) | Да | Да (L3 IP-туннель) | - | Noise_IKpsk2, AWG 2.0/3.x, port hopping, QUIC/MASQUE |
+| **Tailscale** | Да | Через mesh / exit node | `upstreams` | Да | Да (L3 mesh) | - | Control (`ts2021`), STUN, DERP, DISCO, MagicDNS |
+| **MASQUE (RFC 9484)** | Да | Да | `upstreams` / `listeners` | Да | Да (L3 CONNECT-IP) | `h3` / `h2` (`auto`) | Cloudflare WARP / standard, capsules, `smoltcp` |
 
-> Все потоковые inbound-протоколы поддерживают централизованный перехват `UoT` (`sp.v2.udp-over-tcp.arpa` и `sp.udp-over-tcp.arpa`).
+> В формате `tachyon/v1` YAML все исходящие узлы и L3-туннели (включая WireGuard / AmneziaWG `type: awg`, OpenVPN и Tailscale) объявляются в секции `upstreams:`, а входящие слушатели в `listeners:` (в Legacy JSON используются `outbounds`, `endpoints` и `inbounds`). Все потоковые `listeners` / `inbounds` поддерживают централизованный перехват `UoT` (`sp.v2.udp-over-tcp.arpa` и `sp.udp-over-tcp.arpa`).
 
 ---
 
@@ -216,7 +216,7 @@ Vision оборачивает начальную фазу передачи по�
   - **v2**: `HMAC-SHA1(password, challenge_random)[..20] || timestamp_u32_BE || random[8]`.
   - **v3**: `random_prefix[28] || HMAC-SHA1(password, prefix)[..4]`. После завершения реального TLS 1.3 handshake сервер переключает соединение на проксирование полезного потока, маскируя кадры под TLS Application Data (`0x17 0x03 0x03`) с HMAC-аутентификацией записей (v3, совместимо с `strict_mode` против активных зондов).
 - **Серверные параметры**: `users` / `password`, `handshake`, `handshake_for_server_name` (выбор маскировочного сервера по SNI), `strict_mode`, `wildcard_sni`.
-- **Использование**: обычно применяется как `detour` для Shadowsocks, VMess или VLESS.
+- **Использование**: обычно применяется через `via` (`detour`) для Shadowsocks, VMess или VLESS.
 
 ---
 
@@ -303,7 +303,7 @@ Vision оборачивает начальную фазу передачи по�
 
 ### 5.7. OpenConnect
 
-Поддерживает три протокольных диалекта (`flavor`) на outbound (в `outbounds[]`) и серверном inbound:
+Поддерживает три протокольных диалекта (`flavor`) на outbound (в `upstreams` / `outbounds[]`) и серверном inbound (`listeners` / `inbounds[]`):
 - **Cisco AnyConnect (CSTP)**: TLS + HTTP `CONNECT`, кадры с магией `STF\x01`, длиной и типом пакета; опциональный UDP DTLS-канал.
 - **Palo Alto GlobalProtect**: `GET`-рукопожатие с маркером `START_TUNNEL` и 16-байтным заголовком каждого кадра (магия, EtherType, длина); опциональный UDP ESP.
 - **Juniper / Pulse**: бинарное согласование конфигурации и ESP over UDP.
@@ -320,11 +320,11 @@ Vision оборачивает начальную фазу передачи по�
 
 ---
 
-## 6. Туннельные протоколы уровня L3 (`endpoints` / IP-стеки)
+## 6. Туннельные протоколы уровня L3 (`upstreams` / IP-стеки)
 
 ### 6.1. OpenVPN (`openvpn-client`)
 
-- Подключается в секции `endpoints` как `type: "openvpn-client"` (схема `openvpn-server` проходит конфиг-валидацию, но серверный runtime не активен).
+- Подключается в секции `upstreams` (в Legacy JSON `endpoints`) как `type: "openvpn-client"` (схема `openvpn-server` проходит конфиг-валидацию, но серверный runtime не активен).
 - Реализует инициатор OpenVPN **Static Key V1** (`-----BEGIN OpenVPN Static key V1-----`, 256 байт, разделяемые на два 128-байтных слота ключей шифрования и HMAC) поверх UDP или TCP.
 - Интегрирован с userspace-стеком `smoltcp` для TCP и прямой инкапсуляцией IPv4 для UDP; поддерживает скользящее окно защиты от повторов (`ReplayWindow`), TCP MSS clamping, keepalive-таймеры, HMAC (`SHA1`, `SHA224`, `SHA256`, `SHA384`, `SHA512`, опционально `RIPEMD160`) и блочные/AEAD-шифры OpenVPN.
 
@@ -332,7 +332,7 @@ Vision оборачивает начальную фазу передачи по�
 
 ### 6.2. WireGuard и AmneziaWG 2.0 / 3.x
 
-Подключается в секции `endpoints` (`type: "wireguard"`), поддерживает как userspace-реализацию (Noise_IKpsk2 + `smoltcp`), так и ядерный WireGuard Linux (`system: true` при отсутствии AWG-обфускации).
+Подключается в секции `upstreams` (`type: wireguard` или `type: awg`; в Legacy JSON `endpoints`), поддерживает как userspace-реализацию (Noise_IKpsk2 + `smoltcp`), так и ядерный WireGuard Linux (`system: true` при отсутствии AWG-обфускации).
 
 #### Расширения AmneziaWG
 
@@ -351,7 +351,7 @@ Vision оборачивает начальную фазу передачи по�
 
 ### 6.3. Tailscale
 
-Подключается в секции `endpoints` (`type: "tailscale"`). Полностью самостоятельная pure-Rust реализация без привязки Go `tsnet`:
+Подключается в секции `upstreams` (`type: tailscale`; в Legacy JSON `endpoints`). Полностью самостоятельная pure-Rust реализация без привязки Go `tsnet`:
 
 - **Control Plane**: регистрация и синхронизация карты сети (`netmap`) с `https://controlplane.tailscale.com` (или самохостинговым Headscale через `control_url`) по протоколу Noise `ts2021` с поддержкой `auth_key`, `ephemeral`, `hostname`, `state_directory`.
 - **STUN (RFC 5389)**: определение внешнего NAT-маппинга (магия `0x2112A442`, `Binding Request/Response`).

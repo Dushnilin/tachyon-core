@@ -1,6 +1,6 @@
 # Интеграция `tachyon-core` на OpenWrt
 
-Руководство охватывает установку, настройку службы `procd`, интеграцию с `nftables` (режимы `tproxy`, `redirect` и `tun`), защиту NAND/NOR флеш-памяти и эксплуатацию `tachyon-core` (v0.6.2) на OpenWrt 23.05, 24.10, 25.x и SNAPSHOT.
+Руководство охватывает установку, настройку службы `procd`, интеграцию с `nftables` и eBPF (`tproxy`, `ebpf`, `tun`), защиту NAND/NOR флеш-памяти и эксплуатацию `tachyon-core` (v0.7.7) на OpenWrt 23.05, 24.10, 25.x и SNAPSHOT. Поддерживается нативный YAML-формат `tachyon/v1`, профили Clash/Mihomo YAML и Legacy JSON.
 
 ## Выбор пакета под архитектуру роутера
 
@@ -13,14 +13,14 @@ cat /etc/openwrt_release
 
 | Архитектура OpenWrt | Релизный артефакт | Целевой профиль Rust | Примечание |
 |---|---|---|---|
-| `aarch64_cortex-a53`, `aarch64_generic` | `tachyon-core-aarch64-v0.6.2.{ipk,apk}` | `aarch64-unknown-linux-musl` | ARMv8 AES/PMULL/NEON (runtime-диспетчеризация) |
-| `arm_cortex-a7*`, `arm_cortex-a9*` | `tachyon-core-armv7-v0.6.2.{ipk,apk}` | `armv7-unknown-linux-musleabihf` | ARMv7 hard-float (`vfpv3-d16`) |
-| `arm_arm1176jzf-s_vfp`, ARMv6 | `tachyon-core-armv6-v0.6.2.{ipk,apk}` | `arm-unknown-linux-musleabi` | ARMv6 soft-float |
-| `mipsel_24kc`, `mipsel_74kc` | `tachyon-core-mipsel-v0.6.2.{ipk,apk}` | `mipsel-unknown-linux-musl` | MIPS32r2 little-endian, soft-float (без аппаратного FPU) |
-| `mips_24kc` | `tachyon-core-mips-v0.6.2.{ipk,apk}` | `mips-unknown-linux-musl` | MIPS32r2 big-endian, soft-float (без аппаратного FPU) |
-| `x86_64` | `tachyon-core-x86_64-v0.6.2.{ipk,apk}` | `x86_64-unknown-linux-musl` | Базовый `x86-64` (J1900/J4125/N100/VM) + CPUID dispatch |
-| `i386_pentium4` | `tachyon-core-i386_pentium4-v0.6.2.{ipk,apk}` | `i686-unknown-linux-musl` | 32-bit x86 с SSE2 |
-| `riscv64_riscv64` | `tachyon-core-riscv64-v0.6.2.{ipk,apk}` | `riscv64gc-unknown-linux-musl` | RISC-V 64-bit GC |
+| `aarch64_cortex-a53`, `aarch64_generic` | `tachyon-core-aarch64-v0.7.7.{ipk,apk}` | `aarch64-unknown-linux-musl` | ARMv8 AES/PMULL/NEON (runtime-диспетчеризация) |
+| `arm_cortex-a7*`, `arm_cortex-a9*` | `tachyon-core-armv7-v0.7.7.{ipk,apk}` | `armv7-unknown-linux-musleabihf` | ARMv7 hard-float (`vfpv3-d16`) |
+| `arm_arm1176jzf-s_vfp`, ARMv6 | `tachyon-core-armv6-v0.7.7.{ipk,apk}` | `arm-unknown-linux-musleabi` | ARMv6 soft-float |
+| `mipsel_24kc`, `mipsel_74kc` | `tachyon-core-mipsel-v0.7.7.{ipk,apk}` | `mipsel-unknown-linux-musl` | MIPS32r2 little-endian, soft-float (без аппаратного FPU) |
+| `mips_24kc` | `tachyon-core-mips-v0.7.7.{ipk,apk}` | `mips-unknown-linux-musl` | MIPS32r2 big-endian, soft-float (без аппаратного FPU) |
+| `x86_64` | `tachyon-core-x86_64-v0.7.7.{ipk,apk}` | `x86_64-unknown-linux-musl` | Базовый `x86-64` (J1900/J4125/N100/VM) + CPUID dispatch |
+| `i386_pentium4` | `tachyon-core-i386_pentium4-v0.7.7.{ipk,apk}` | `i686-unknown-linux-musl` | 32-bit x86 с SSE2 |
+| `riscv64_riscv64` | `tachyon-core-riscv64-v0.7.7.{ipk,apk}` | `riscv64gc-unknown-linux-musl` | RISC-V 64-bit GC |
 
 Сборки для `mips` и `mipsel` компилируются со строго программной арифметикой с плавающей точкой (`+soft-float`, `mips32r2`), что исключает аварийное завершение `SIGILL` (код 132) на роутерах `ath79` и `ramips` (`24Kc` / `24KEc` / `1004Kc`) без блока FPU.
 
@@ -35,7 +35,7 @@ cat /etc/openwrt_release
 ```sh
 opkg update
 opkg install kmod-nft-tproxy kmod-tun ip-full
-opkg install /tmp/tachyon-core-aarch64-v0.6.2.ipk
+opkg install /tmp/tachyon-core-aarch64-v0.7.7.ipk
 ```
 
 ### OpenWrt 25.x / SNAPSHOT (`apk`)
@@ -43,7 +43,7 @@ opkg install /tmp/tachyon-core-aarch64-v0.6.2.ipk
 ```sh
 apk update
 apk add kmod-nft-tproxy kmod-tun ip-full
-apk add --allow-untrusted /tmp/tachyon-core-aarch64-v0.6.2.apk
+apk add --allow-untrusted /tmp/tachyon-core-aarch64-v0.7.7.apk
 ```
 
 ### Устанавливаемые файлы
@@ -53,7 +53,9 @@ apk add --allow-untrusted /tmp/tachyon-core-aarch64-v0.6.2.apk
 | `/usr/bin/tachyon-core` | Статический исполняемый файл ядра |
 | `/etc/init.d/tachyon-core` | Скрипт службы `procd` |
 | `/etc/config/tachyon-core` | Конфигурация UCI |
-| `/etc/tachyon-core/config.json` | Базовая JSON-конфигурация |
+| `/etc/tachyon-core/config.yaml` | Основная YAML-конфигурация `tachyon/v1` (также поддерживаются `config.yml` и Legacy `config.json`) |
+
+> **Облегчённые пакеты `_light`:** для роутеров с ограниченным объёмом флеш-памяти (например, 16-32 MiB SPI-NOR) публикуются сборки `tachyon-core-<arch>-v0.7.7_light.{ipk,apk}` на базе профиля `light` (основные клиентские и серверные протоколы без редко используемых компонентов). Подробнее см. [Эксплуатация и расчёт ресурсов](../04-api-and-cli/operations-and-sizing.md).
 
 Сценарий `postinst` после установки отключает самостоятельный автозапуск `/etc/init.d/tachyon-core`, чтобы не конфликтовать с внешними оркестраторами (если они управляют жизненным циклом ядра). Для автономной работы включите службу явно через UCI (см. ниже).
 
@@ -67,15 +69,15 @@ apk add --allow-untrusted /tmp/tachyon-core-aarch64-v0.6.2.apk
 config tachyon-core 'main'
 	option enabled '1'
 	option user 'root'
-	option conffile '/etc/tachyon-core/config.json'
+	option conffile '/etc/tachyon-core/config.yaml'
 	option workdir '/usr/share/tachyon-core'
 	option log_stderr '1'
 ```
 
 | Параметр UCI | По умолчанию | Описание |
 |---|---|---|
-| `enabled` | `0` | `1` — разрешить запуск службы. |
-| `conffile` (или `config_file`) | `/etc/tachyon-core/config.json` | Путь к JSON-конфигурации или каталогу фрагментов. Если файл отсутствует, скрипт ищет `/tmp/tachyon-core/config.json`, затем резервный `/etc/tachyon-core/config.json.bak`. |
+| `enabled` | `0` | `1`: разрешить запуск службы. |
+| `conffile` (или `config_file`) | `/etc/tachyon-core/config.json` | Путь к конфигурации (`config.yaml`, `config.yml`, `config.json` или каталог фрагментов). Если файл по умолчанию отсутствует, скрипт инициализации автоматически подхватывает `/etc/tachyon-core/config.yaml`, `/etc/tachyon-core/config.yml`, `/tmp/tachyon-core/config.json` и резервный `.bak`. |
 | `workdir` | `/usr/share/tachyon-core` | Рабочий каталог (`-D`). |
 | `log_stderr` | `1` | Перенаправлять `stderr` процесса в системный журнал OpenWrt (`logread`). |
 
@@ -98,48 +100,37 @@ uci commit tachyon-core
 
 ---
 
-## Настройка `nftables` и маршрутизации ядра
+## Настройка `nftables`, eBPF и маршрутизации ядра
 
 ### Вариант 1: Прозрачное проксирование `tproxy` (IPv4 + IPv6, TCP + UDP)
 
-Рекомендуемый режим для роутеров OpenWrt: обрабатывает и TCP, и UDP без создания виртуального L3-интерфейса и копирования пакетов через TUN. Требуются пакеты `kmod-nft-tproxy` и `ip-full`.
+Рекомендуемый режим для роутеров OpenWrt: обрабатывает и TCP, и UDP без создания виртуального L3-интерфейса и копирования пакетов через TUN (полный пример см. в [01-openwrt-tproxy-router.yaml](../06-examples/01-openwrt-tproxy-router.yaml)). Требуются пакеты `kmod-nft-tproxy` и `ip-full`.
 
 #### 1. Конфигурация `tachyon-core` (фрагмент)
 
-Все исходящие сокеты должны помечаться `routing_mark` (например, `255` = `0xff`), чтобы трафик самого ядра не попадал обратно в правило `tproxy`:
+Все исходящие сокеты должны помечаться меткой `routing.default_mark` (например, `255` = `0xff`, либо точечно через `routing_mark: 255` у отдельного апстрима на Linux), чтобы трафик самого ядра не попадал обратно в правило `tproxy`:
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "tproxy",
-      "tag": "tproxy-in",
-      "listen": "::",
-      "listen_port": 7895,
-      "network": "tcp,udp",
-      "udp_timeout": "5m"
-    }
-  ],
-  "outbounds": [
-    {
-      "type": "direct",
-      "tag": "direct",
-      "routing_mark": 255
-    },
-    {
-      "type": "vless",
-      "tag": "proxy",
-      "server": "edge.example.com",
-      "server_port": 443,
-      "uuid": "00000000-0000-4000-8000-000000000000",
-      "routing_mark": 255
-    }
-  ],
-  "route": {
-    "default_mark": 255,
-    "final": "proxy"
-  }
-}
+```yaml
+schema: tachyon/v1
+
+listeners:
+  - id: tproxy-in
+    type: tproxy
+    listen: "[::]:7895"
+    network: tcp,udp
+    udp_timeout: 5m
+
+upstreams:
+  - id: direct
+    type: direct
+  - id: proxy
+    type: vless
+    server: edge.example.com:443
+    uuid: 00000000-0000-4000-8000-000000000000
+
+routing:
+  default_mark: 255
+  default: proxy
 ```
 
 #### 2. Политика маршрутизации (`ip rule` / `ip route`)
@@ -219,33 +210,23 @@ nft -c -f /etc/nftables.d/90-tachyon-tproxy.nft
 
 ---
 
-### Вариант 2: `redirect` (только TCP)
+### Вариант 2: `ebpf` (перехват TC `bpf_sk_assign` без цепочек `nftables`)
 
-Инбаунд `redirect` восстанавливает исходный адрес назначения через `SO_ORIGINAL_DST` и не требует `kmod-nft-tproxy` и `ip rule`, однако **поддерживает только TCP** (UDP-трафик через `redirect` не проходит):
+Нативный слушатель `ebpf` объединяет прозрачные сокеты `tproxy` с pure-Rust программой Linux TC (`BPF_PROG_TYPE_SCHED_CLS`) на LAN-интерфейсе (`br-lan`). Прямой трафик проходит без перехвата (сохраняя аппаратный HWNAT / flow offloading), а проксируемый трафик доставляется локально через `bpf_sk_assign` без ручных правил `nftables` (при необходимости предусмотрен `fallback_tproxy: true`):
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "redirect",
-      "tag": "redir-in",
-      "listen": "0.0.0.0",
-      "listen_port": 7892
-    }
-  ]
-}
-```
+```yaml
+schema: tachyon/v1
 
-Правило `nftables`:
-
-```nft
-table inet tachyon_redirect {
-    chain prerouting {
-        type nat hook prerouting priority dstnat; policy accept;
-        iifname "br-lan" ip daddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } \
-            tcp dport 1-65535 redirect to :7892
-    }
-}
+listeners:
+  - id: ebpf-in
+    type: ebpf
+    listen: "[::]:1602"
+    interfaces:
+      - br-lan
+    mode: selective
+    auto_route: true
+    fallback_tproxy: true
+    bypass_private: true
 ```
 
 ---
@@ -254,21 +235,20 @@ table inet tachyon_redirect {
 
 Инбаунд `tun` создаёт интерфейс через `/dev/net/tun` (требуется `kmod-tun` и `ip-full`):
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "tun",
-      "tag": "tun-in",
-      "interface_name": "tun0",
-      "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-      "mtu": 1500,
-      "auto_route": true,
-      "strict_route": true,
-      "stack": "system"
-    }
-  ]
-}
+```yaml
+schema: tachyon/v1
+
+listeners:
+  - id: tun-in
+    type: tun
+    interface_name: tun0
+    address:
+      - 172.19.0.1/30
+      - fdfe:dcba:9876::1/126
+    mtu: 1500
+    auto_route: true
+    strict_route: true
+    stack: smoltcp
 ```
 
 На OpenWrt необходимо разрешить форвардинг из `lan` в зону интерфейса `tun0` в `/etc/config/firewall`:
@@ -294,47 +274,40 @@ config forwarding
 
 На встроенных роутерах корневая файловая система расположена на SPI-NOR или NAND-флеш с ограниченным ресурсом циклов перезаписи.
 
-1. **Логи — только в `/tmp` (`tmpfs`)**:
-   ```json
-   {
-     "log": {
-       "level": "warn",
-       "output": "/tmp/tachyon-core/tachyon-core.log",
-       "timestamp": true
-     }
-   }
+1. **Логи: только в `/tmp` (`tmpfs`)**:
+   ```yaml
+   log:
+     level: warn
+     output: /tmp/tachyon-core/tachyon-core.log
+     timestamp: true
    ```
    При записи в файл `tachyon-core` автоматически усекает лог при достижении `2 MiB`, не позволяя исчерпать ОЗУ в `/tmp`.
 2. **Кэш `cache.db` и трёхуровневая защита флеш-памяти**:
-   - Наиболее бережный вариант — хранить весь кэш в ОЗУ:
-     ```json
-     {
-       "experimental": {
-         "cache_file": {
-           "enabled": true,
-           "path": "/tmp/tachyon-core/cache.db",
-           "store_fakeip": true,
-           "store_rdrc": true
-         }
-       }
-     }
+   - Наиболее бережный вариант: хранить весь кэш в ОЗУ:
+     ```yaml
+     state:
+       enabled: true
+       path: /tmp/tachyon-core/cache.db
+       persist: [fakeip, rdrc]
      ```
-   - Если `cache_file.path` всё же указывает на постоянное хранилище под `/etc/` или `/usr/` (чтобы сохранять выбранные узлы и FakeIP между перезагрузками), движок на Linux автоматически разделяет данные на 3 уровня:
-     - основной `cache.db` — редко меняющиеся настройки (выбранный узел, режим);
-     - `<path>.volatile` — FakeIP и профили десинхронизации;
+   - Если `state.path` (`experimental.cache_file.path` в Legacy JSON) всё же указывает на постоянное хранилище под `/etc/` или `/usr/` (чтобы сохранять выбранные узлы и FakeIP между перезагрузками), движок на Linux автоматически разделяет данные на 3 уровня:
+     - основной `cache.db`: редко меняющиеся настройки (выбранный узел, режим);
+     - `<path>.volatile`: FakeIP и профили десинхронизации;
      - высокочастотные бакеты (кэш DNS, RDRC, счётчики LAN-устройств, задержки) и lock-файл автоматически перенаправляются в `/tmp/tachyon-core/<name>.ephemeral` и никогда не записываются на флеш.
-3. **Кэш удалённых наборов правил `.trs`**: по умолчанию сохраняется в `/tmp/tachyon-rulesets/<tag>.trs` (в `tmpfs`). Не указывайте для часто обновляемых `rule_set` путь внутри `/etc/` или `/usr/`.
+3. **Кэш удалённых наборов правил `.trs`**: по умолчанию сохраняется в `/tmp/tachyon-rulesets/<tag>.trs` (в `tmpfs`). Не указывайте для часто обновляемых `routing.rulesets` путь внутри `/etc/` или `/usr/`.
 
 ---
 
 ## Проверка работы и горячая перезагрузка
 
 ```sh
-# 1. Проверка конфигурации перед применением
+# 1. Проверка конфигурации перед применением (поддерживаются tachyon/v1 YAML, Clash YAML и JSON)
 /etc/init.d/tachyon-core check
+tachyon-core check -c /etc/tachyon-core/config.yaml
 
 # 2. Проверить, пройдёт ли обновление без обрыва соединений
-tachyon-core reload-preview --current /etc/tachyon-core/config.json /tmp/config.new.json
+tachyon-core reload-preview --current /etc/tachyon-core/config.yaml /tmp/config.new.yaml
+tachyon-core reload-plan -c /etc/tachyon-core/config.yaml -n /tmp/config.new.yaml
 
 # 3. Горячая перезагрузка (отправляет SIGHUP процессу tachyon-core)
 /etc/init.d/tachyon-core reload
@@ -343,10 +316,10 @@ tachyon-core reload-preview --current /etc/tachyon-core/config.json /tmp/config.
 /etc/init.d/tachyon-core version
 /etc/init.d/tachyon-core status
 
-# 5. Диагностика через встроенный CLI-клиент API
-tachyon-core api --url http://127.0.0.1:9090 /tachyon/health
-tachyon-core api --url http://127.0.0.1:9090 /tachyon/memory
-tachyon-core api --url http://127.0.0.1:9090 POST /tachyon/dns-check '{"domain":"example.com"}'
+# 5. Диагностика через Clash/Tachyon HTTP API (добавьте -H "Authorization: Bearer <secret>", если задан api.secret)
+curl -fsS http://127.0.0.1:9090/tachyon/health
+curl -fsS http://127.0.0.1:9090/tachyon/memory
+curl -fsS -X POST http://127.0.0.1:9090/tachyon/dns-check -H 'Content-Type: application/json' -d '{"domain":"example.com"}'
 
 # 6. Просмотр журнала
 logread -e tachyon-core

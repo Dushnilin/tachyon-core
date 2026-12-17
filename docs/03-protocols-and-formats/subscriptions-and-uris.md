@@ -1,12 +1,12 @@
 # Парсер подписок, форматы бандлов и URI-ссылки
 
-Документ задаёт спецификацию подсистемы разбора и загрузки подписок `tachyon-core` (v0.6.2): поддерживаемые URI-схемы, форматы бандлов, зашифрованные контейнеры, адаптивный HTTP-загрузчик, обработку метаданных/заголовков и таблицы маппинга параметров URI в JSON-конфигурацию outbound.
+Документ задаёт спецификацию подсистемы разбора и загрузки подписок `tachyon-core` (`v0.7.7`): поддерживаемые URI-схемы, форматы бандлов, зашифрованные контейнеры, адаптивный HTTP-загрузчик, обработку метаданных/заголовков и таблицы маппинга параметров URI в конфигурацию `upstreams` (`tachyon/v1` YAML / JSON).
 
 ---
 
 ## 1. Конвейер автоопределения и лимиты безопасности
 
-Входной payload подписки (из URL, локального файла, inline-строки в `outbounds[]` или блока `subscriptions[]` / `outbound_providers[]`) проходит многоуровневое автоопределение с ограничением глубины рекурсии до `4` уровней:
+Входной payload подписки (из URL, локального файла, поля `uri:` / `type: subscription` в `upstreams:` или секции `sources:`, а в Legacy JSON в `outbounds[]` / `subscriptions[]` / `outbound_providers[]`) проходит многоуровневое автоопределение с ограничением глубины рекурсии до `4` уровней:
 
 ```mermaid
 flowchart TD
@@ -94,7 +94,7 @@ flowchart TD
 7. **Панельные JSON-конверты**: извлечение массивов узлов из обёрток с ключами `data` / `result`.
 8. **WireGuard / AmneziaWG INI (`.conf`)**: разбор секций `[Interface]` и `[Peer]` (включая все параметры AWG 1.x / 2.0 / 3.x: `Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`, `I1`–`I5`, `J1`–`J3`, `ITime`, `HeaderProtectionKey`, `ServerPorts`, `HopInterval`). Если HTTP-ответ содержит только секцию `[Interface]` без `[Peer]`, клиент синтезирует `[Peer]` из HTTP-заголовков ответа (`X-Peer-Public-Key` / `X-WG-Public-Key`, `X-Peer-Endpoint` / `X-Peer-Host` + `X-Peer-Port`, `X-Preshared-Key`).
 9. **AmneziaVPN `vpn://` и `awg://` контейнеры**: распаковка Base64 + Qt `qCompress` (4-байтная длина BE + zlib) или сырого zlib -> извлечение конфигураций из JSON `containers` либо INI.
-10. **FPTN токены (`fptn:` / `fptnb:`)**: Base64 (для `fptnb:` предварительно распаковывается Brotli; недоступно в lite-сборке без фичи `brotli`) -> JSON `{ "version", "service_name", "username", "password", "servers": [{ "name", "host", "port", "md5_fingerprint" }] }`. При указании `{"type": "fptn", "token": "..."}` в `outbounds` автоматически разворачивается в узлы `<tag>/<server.name>`, группу `urltest` (`<tag>-urltest`) и `selector` с исходным `<tag>`.
+10. **FPTN токены (`fptn:` / `fptnb:`)**: Base64 (для `fptnb:` предварительно распаковывается Brotli; недоступно в lite-сборке без фичи `brotli`) -> JSON `{ "version", "service_name", "username", "password", "servers": [{ "name", "host", "port", "md5_fingerprint" }] }`. При указании `type: fptn` с полем `token` в `upstreams:` (или в Legacy JSON `outbounds[]`) автоматически разворачивается в узлы `<id>/<server.name>`, группу `urltest` (`<id>-urltest`) и `selector` с исходным `<id>`.
 11. **Зашифрованные подписки `Happ` (`crypt`–`crypt5`) и `v2rayTun`**:
     - `happ://crypt/`..`crypt4/` и `v2raytun://crypt/`: асимметричное RSA-дешифрование ссылки или контента; для `crypt`..`crypt4` при неуспехе RSA выполняется откат к симметричному **AES-256-CBC** (16-байтный IV + блоки кратные 16 байтам) с ключом, выводимым из HWID (в порядке приоритета: `custom_hwid`, переменная окружения `TACHYON_SUBSCRIPTION_HWID`, аппаратный `device_hwid` в разных регистрах, значение по умолчанию).
     - `happ://crypt5/`: гибридный конверт с перестановкой байтовых пар, 8-байтным идентификатором ключа, опциональной солью, RSA-обёрткой 32-байтного сессионного ключа и AEAD-шифрованием полезной нагрузки алгоритмом **ChaCha20-Poly1305**.
@@ -153,11 +153,11 @@ flowchart TD
 
 ---
 
-## 5. Таблица маппинга параметров URI -> JSON-поля
+## 5. Таблица маппинга параметров URI -> поля конфигурации
 
 ### 5.1. Общие параметры TLS, REALITY, uTLS, ECH и фрагментации
 
-| Query-параметры URI (регистронезависимо) | JSON-путь в объекте outbound | Правила преобразования |
+| Query-параметры URI (регистронезависимо) | Путь в объекте `upstreams[]` / `outbound` | Правила преобразования |
 | --- | --- | --- |
 | `security` (`tls`, `xtls`, `reality`, `none`), `tls=1` | `tls.enabled`, `tls.reality.enabled` | При наличии `pbk`/`publickey` автоматически включается `reality`. Для VLESS без `encryption` и порт `443` / наличие TLS-параметров включает неявный TLS (если не указано `security=none`) |
 | `sni`, `peer`, `servername` | `tls.server_name` | По умолчанию подставляется `host` из URI |
@@ -174,7 +174,7 @@ flowchart TD
 
 ### 5.2. Общие параметры потоковых транспортов (`transport`)
 
-| Query-параметры URI | JSON-путь в `transport` | Примечание |
+| Query-параметры URI | Поле в `transport` | Примечание |
 | --- | --- | --- |
 | `type`, `net`, `network` | `transport.type` | `ws`/`websocket` -> `ws`; `grpc`/`gun` -> `grpc`; `httpupgrade`/`http-upgrade` -> `httpupgrade`; `http`/`h2` -> `http`; `xhttp`/`splithttp` -> `xhttp`; `tcp`+`headerType=http` -> `http` |
 | `path` (или путь URI) | `transport.path` | Для `ws`: параметр `?ed=N` внутри `path` автоматически выносится в `max_early_data` и `early_data_header_name: "Sec-WebSocket-Protocol"` |
@@ -187,7 +187,7 @@ flowchart TD
 
 ### 5.3. Протокольно-специфичные параметры URI
 
-| Протокол | Параметры URI | JSON-поля outbound |
+| Протокол | Параметры URI | Поля `upstreams[]` / `outbound` |
 | --- | --- | --- |
 | **VLESS** | `userinfo` -> `uuid`; `flow`; `encryption` (кроме `none`); `packetEncoding` / `packet_encoding` | `uuid`, `flow`, `encryption`, `packet_encoding` |
 | **VMess (JSON)** | `add`->`server`, `port`->`server_port`, `id`->`uuid`, `aid`->`alter_id`, `scy`->`security`, `ps`->`tag`, `net`->`transport.type`, `type`->`headerType`, `host`, `path`, `tls`, `sni`, `alpn`, `fp` | `server`, `server_port`, `uuid`, `alter_id`, `security`, `tls`, `transport` |
@@ -203,19 +203,49 @@ flowchart TD
 
 ## 6. Пайплайн фильтрации и трансформации подписок в конфиге
 
-Секции `subscriptions[]` (алиас `outbound_providers[]`) или inline-объект `{"type": "subscription", ...}` в `outbounds[]` поддерживают конвейер обработки узлов:
+Секция `sources:` в `tachyon/v1` (в Legacy JSON `subscriptions[]` / `outbound_providers[]`), а также записи `type: subscription`, `type: fptn` и `uri:` в `upstreams:` поддерживают конвейер обработки узлов:
 
-- `include` (алиас `filter`) — регулярное выражение включения узлов по тегу;
-- `exclude` — регулярное выражение исключения узлов по тегу;
-- `rename` — строка `"pattern => replacement"`, массив правил или объект `{ "pattern": "replacement" }`;
-- `prefix` (`tag_prefix`) и `suffix` (`tag_suffix`) — префикс и суффикс к тегу каждого узла;
-- `override` (`patch`) — JSON-объект, применяемый глубоким слиянием (deep merge) поверх каждого узла (например, для массового задания `detour`, `tcp_fast_open`, `domain_resolver`).
+- `include` (алиас `filter`): регулярное выражение (или список шаблонов в `sources:`) для включения узлов по тегу;
+- `exclude`: регулярное выражение (или список шаблонов в `sources:`) для исключения узлов по тегу;
+- `rename`: строка `"pattern => replacement"`, массив правил или отображение `{ pattern: replacement }`;
+- `prefix` (`tag_prefix`) и `suffix` (`tag_suffix`): префикс и суффикс к тегу каждого узла;
+- `override` (`patch`): объект параметров, применяемый глубоким слиянием (deep merge) поверх каждого узла (например, для массового задания `detour`, `tcp_fast_open`, `domain_resolver`).
+
+```yaml
+sources:
+  - id: provider-sub
+    url: https://example.com/subscription.txt
+    refresh: 12h
+    include:
+      - EU
+      - US
+    exclude:
+      - Traffic
+      - Expire
+    rename:
+      - "Relay => Edge"
+    prefix: "sub-"
+    override:
+      detour: direct
+    group: true
+
+upstreams:
+  - id: direct
+    type: direct
+
+  - id: edge-uri
+    uri: "vless://11111111-2222-3333-4444-555555555555@edge.example.com:443?security=reality&sni=www.example.org&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=01ab&flow=xtls-rprx-vision#EU-Reality"
+
+  - id: fptn-sub
+    type: fptn
+    token: "fptn:eyJ2ZXJzaW9uIjoxLCJzZXJ2aWNlX25hbWUiOiJEZW1vIiwidXNlcm5hbWUiOiJ1MSIsInBhc3N3b3JkIjoicDEiLCJzZXJ2ZXJzIjpbeyJuYW1lIjoiTkwtMSIsImhvc3QiOiJubDEuZXhhbXBsZS5jb20iLCJwb3J0Ijo0NDMsIm1kNV9maW5nZXJwcmludCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIn1dfQ=="
+```
 
 На уровне runtime локальные файлы подписок отслеживаются по `(mtime, blake3)` с автоматической горячей перезагрузкой, а удалённые подписки обновляются по расписанию или по запросу `PUT /providers/proxies/{name}` через Clash API.
 
 ---
 
-## 7. Примеры преобразования URI -> JSON
+## 7. Примеры преобразования URI -> `tachyon/v1` YAML
 
 ### Пример 1: VLESS + REALITY + Vision + PQ
 
@@ -224,30 +254,21 @@ flowchart TD
 vless://11111111-2222-3333-4444-555555555555@edge.example.com:443?security=reality&sni=www.example.org&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=01ab&flow=xtls-rprx-vision&pq=1#EU-Reality
 ```
 
-**Результат JSON**:
-```json
-{
-  "type": "vless",
-  "tag": "EU-Reality",
-  "server": "edge.example.com",
-  "server_port": 443,
-  "uuid": "11111111-2222-3333-4444-555555555555",
-  "flow": "xtls-rprx-vision",
-  "tls": {
-    "enabled": true,
-    "server_name": "www.example.org",
-    "utls": {
-      "enabled": true,
-      "fingerprint": "chrome"
-    },
-    "reality": {
-      "enabled": true,
-      "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-      "short_id": "01ab",
-      "support_x25519mlkem768": true
-    }
-  }
-}
+**Результат `tachyon/v1` YAML**:
+```yaml
+upstreams:
+  - id: EU-Reality
+    type: vless
+    server: edge.example.com:443
+    uuid: 11111111-2222-3333-4444-555555555555
+    flow: xtls-rprx-vision
+    tls:
+      sni: www.example.org
+      fingerprint: chrome
+      reality:
+        public_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        short_id: 01ab
+        support_x25519mlkem768: true
 ```
 
 ### Пример 2: Hysteria2 с Salamander и port hopping
@@ -257,27 +278,23 @@ vless://11111111-2222-3333-4444-555555555555@edge.example.com:443?security=reali
 hy2://secret-pass@hy.example.com:443?sni=hy.example.com&obfs=salamander&obfs-password=obfs-key&mport=20000-30000&hop_interval=30s&upmbps=100&downmbps=500#HY2-Hop
 ```
 
-**Результат JSON**:
-```json
-{
-  "type": "hysteria2",
-  "tag": "HY2-Hop",
-  "server": "hy.example.com",
-  "server_port": 443,
-  "password": "secret-pass",
-  "up_mbps": 100,
-  "down_mbps": 500,
-  "server_ports": ["20000:30000"],
-  "hop_interval": "30s",
-  "obfs": {
-    "type": "salamander",
-    "password": "obfs-key"
-  },
-  "tls": {
-    "enabled": true,
-    "server_name": "hy.example.com"
-  }
-}
+**Результат `tachyon/v1` YAML**:
+```yaml
+upstreams:
+  - id: HY2-Hop
+    type: hysteria2
+    server: hy.example.com:443
+    password: secret-pass
+    up_mbps: 100
+    down_mbps: 500
+    server_ports:
+      - 20000:30000
+    hop_interval: 30s
+    obfs:
+      type: salamander
+      password: obfs-key
+    tls:
+      sni: hy.example.com
 ```
 
 ### Пример 3: VLESS + XHTTP + `extra` (XMUX)
@@ -287,26 +304,20 @@ hy2://secret-pass@hy.example.com:443?sni=hy.example.com&obfs=salamander&obfs-pas
 vless://11111111-2222-3333-4444-555555555555@cdn.example.com:443?type=xhttp&security=tls&sni=cdn.example.com&path=%2Fstream&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-500%22%2C%22xmux%22%3A%7B%22maxConnections%22%3A%222-4%22%7D%7D#CDN-XHTTP
 ```
 
-**Результат JSON**:
-```json
-{
-  "type": "vless",
-  "tag": "CDN-XHTTP",
-  "server": "cdn.example.com",
-  "server_port": 443,
-  "uuid": "11111111-2222-3333-4444-555555555555",
-  "tls": {
-    "enabled": true,
-    "server_name": "cdn.example.com"
-  },
-  "transport": {
-    "type": "xhttp",
-    "path": "/stream",
-    "mode": "packet-up",
-    "x_padding_bytes": "100-500",
-    "xmux": {
-      "max_connections": "2-4"
-    }
-  }
-}
+**Результат `tachyon/v1` YAML**:
+```yaml
+upstreams:
+  - id: CDN-XHTTP
+    type: vless
+    server: cdn.example.com:443
+    uuid: 11111111-2222-3333-4444-555555555555
+    tls:
+      sni: cdn.example.com
+    transport:
+      type: xhttp
+      path: /stream
+      mode: packet-up
+      x_padding_bytes: 100-500
+      xmux:
+        max_connections: 2-4
 ```

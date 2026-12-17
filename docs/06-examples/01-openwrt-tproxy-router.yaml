@@ -1,0 +1,99 @@
+schema: tachyon/v1
+
+log:
+  level: info
+  output: /tmp/tachyon-core/tachyon-core.log
+  timestamp: true
+
+api:
+  listen: 127.0.0.1:9090
+  secret: replace-with-api-secret
+
+state:
+  enabled: true
+  path: /tmp/tachyon-core/cache.db
+  persist: [fakeip, rdrc]
+
+profiles:
+  dial:
+    wan-mark:
+      domain_resolver: dns-local
+
+listeners:
+  - id: tproxy-in
+    type: tproxy
+    listen: "[::]:7893"
+    udp_mapping: endpoint_independent
+
+upstreams:
+  - id: proxy-vless-pq
+    type: vless
+    server: edge.example.com:443
+    uuid: 0e6a87bc-d521-423b-bba6-cec333a85935
+    flow: vision
+    packet_encoding: xudp
+    dial: wan-mark
+    tls:
+      sni: www.example.com
+      fingerprint: chrome_pq
+      reality:
+        public_key: 9jr066Au19oq2J4Ve6OBxG5GdSoMQ7AZEaiwMbMQMmk
+        short_id: a1b2c3d4
+        support_x25519mlkem768: true
+
+  - id: fallback-desync
+    type: desync
+    preset: adaptive
+    auto_tune: true
+
+  - id: egress-select
+    type: select
+    members:
+      - proxy-vless-pq
+      - fallback-desync
+      - direct
+    default: proxy-vless-pq
+    auto_failover: true
+    interrupt_exist_connections: false
+
+  - id: direct
+    type: direct
+
+dns:
+  servers:
+    - id: dns-local
+      url: local
+    - id: dns-doh
+      url: https://1.1.1.1/dns-query
+      via: proxy-vless-pq
+  fakeip:
+    enabled: true
+    id: dns-fakeip
+    cidr4: 198.18.0.0/15
+    cidr6: fc00::/18
+  default: dns-local
+  strategy: prefer_ipv4
+  independent_cache: true
+  rules:
+    - "suffix:.lan,.local,.home.arpa -> dns-local"
+    - "ruleset:tunnel-domains & query_type:A,AAAA -> dns-fakeip"
+
+routing:
+  auto_detect_interface: true
+  default_mark: 255
+  default_resolver: dns-local
+  rulesets:
+    tunnel-domains:
+      type: remote
+      format: trs
+      url: https://rules.example.com/tunnel-domains.trs
+      download_detour: direct
+      update_interval: 1d
+      mmap: true
+  rules:
+    - timeout: 300ms
+      to: sniff
+    - "protocol:dns -> hijack-dns"
+    - "ip_private -> direct"
+    - "ruleset:tunnel-domains -> egress-select"
+  default: direct

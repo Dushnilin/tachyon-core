@@ -1,0 +1,70 @@
+schema: tachyon/v1
+
+log:
+  level: warn
+  timestamp: false
+
+state:
+  enabled: true
+  path: cache.db
+  persist: [fakeip]
+
+listeners:
+  - id: tun-mobile
+    type: tun
+    interface_name: utun0
+    mtu: 1400
+    address:
+      - 172.19.0.1/30
+    auto_route: true
+    strict_route: true
+    stack: smoltcp
+    udp_timeout: 1m
+    udp_nat_max: 256
+
+upstreams:
+  - id: proxy-mobile
+    type: vless
+    server: mobile-edge.example.com:443
+    uuid: 0e6a87bc-d521-423b-bba6-cec333a85935
+    flow: vision
+    packet_encoding: xudp
+    domain_resolver: dns-local
+    tls:
+      sni: www.example.com
+      fingerprint: ios
+      reality:
+        public_key: 9jr066Au19oq2J4Ve6OBxG5GdSoMQ7AZEaiwMbMQMmk
+        short_id: a1b2c3d4
+        support_x25519mlkem768: true
+
+  - id: direct
+    type: direct
+
+dns:
+  servers:
+    - id: dns-local
+      url: local
+    - id: dns-doh
+      url: https://1.1.1.1/dns-query
+      via: proxy-mobile
+  fakeip:
+    enabled: true
+    id: dns-fakeip
+    cidr4: 198.18.0.0/15
+  default: dns-doh
+  strategy: ipv4_only
+  independent_cache: false
+  rules:
+    - "suffix:.local,.lan -> dns-local"
+    - "query_type:A -> dns-fakeip"
+
+routing:
+  auto_detect_interface: true
+  default_resolver: dns-local
+  rules:
+    - timeout: 250ms
+      to: sniff
+    - "protocol:dns -> hijack-dns"
+    - "ip_private -> direct"
+  default: proxy-mobile

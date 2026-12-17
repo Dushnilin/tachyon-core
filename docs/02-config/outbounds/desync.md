@@ -1,8 +1,10 @@
 # Нативная десинхронизация (`desync`)
 
-Аутбаунд `"type": "desync"` — встроенный в `tachyon-core` механизм пакетной десинхронизации TCP и UDP для прямых исходящих соединений. В отличие от прокси-серверов и туннелей, `desync` отправляет трафик напрямую целевому узлу, модифицируя только начальный обмен (TCP/TLS/HTTP-рукопожатие и стартовые UDP/QUIC-дейтаграммы) для устранения помех со стороны промежуточных сетевых узлов (middlebox). После завершения начального обмена поток передаётся напрямую с минимальными накладными расходами и без промежуточного ретранслятора.
+> **Язык:** **Русский** · [English](../../en/02-config/outbounds/desync.md)
 
-Общие поля подключения (`dialer`, например `bind_interface`, `routing_mark`, `domain_resolver`, `domain_strategy`, `connect_timeout`, `fallback_delay`) поддерживаются полностью и описаны в [Общих объектах конфигурации](../common-objects.md).
+Апстрим `type: desync` в `upstreams:` - встроенный в `tachyon-core` (`v0.7.7`) механизм пакетной десинхронизации TCP, TLS, HTTP и UDP для прямых исходящих соединений. В отличие от прокси-серверов и туннелей, `desync` отправляет трафик напрямую целевому узлу, модифицируя только начальный обмен (TCP/TLS/HTTP-рукопожатие и стартовые UDP/QUIC-дейтаграммы) для устранения помех со стороны промежуточных сетевых узлов (middlebox). После завершения начального обмена поток передаётся напрямую с минимальными накладными расходами и без промежуточного ретранслятора.
+
+Общие поля подключения (`dial` / `dialer`, например `bind_interface`, `routing_mark`, `domain_resolver`, `domain_strategy`, `connect_timeout`, `fallback_delay`) поддерживаются полностью и описаны в [Общих объектах конфигурации](../common-objects.md).
 
 ---
 
@@ -12,11 +14,11 @@
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
-| `type` | `string` | — | Обязательно: `"desync"`. |
-| `tag` | `string` | `""` | Уникальный тег аутбаунда. |
+| `type` | `string` | - | Обязательно: `desync`. |
+| `id` (`tag` в Legacy JSON) | `string` | `""` | Уникальный идентификатор апстрима. |
 | `preset` | `string` | `"fake_split"` | Именованный набор стартовых параметров (см. раздел «Пресеты и режимы» ниже). |
 | `mode` | `string` | Из `preset` (`"fake_split"`) | Явный режим TCP-десинхронизации. Переопределяет режим, заданный в `preset`. Значения `"auto"`, `"adaptive"`, `"smart"` включают `auto_tune: true`; `"none"` / `"off"` / `"disabled"` отключают десинхронизацию. |
-| `auto_tune` | `boolean` | Зависит от цели (см. ниже) | Управляет адаптивным подбором стратегий и горячим повтором при отказах. Явное `"auto_tune": false` полностью фиксирует ручные параметры. |
+| `auto_tune` | `boolean` | Зависит от цели (см. ниже) | Управляет адаптивным подбором стратегий и горячим повтором при отказах. Явное `auto_tune: false` полностью фиксирует ручные параметры. |
 
 ### Параметры TCP-сегментации и служебных пакетов
 
@@ -25,20 +27,36 @@
 | `fooling` | `string` | `"md5"` | Способ отбраковки служебного TCP-пакета целевым сервером (см. таблицу методов `fooling` ниже). |
 | `split_pos` | `integer` \| `string` \| `array` | `"midsld"` | Позиция (или список позиций) разбиения первого TCP-сегмента: положительное смещение в байтах, символьный маркер (см. таблицу ниже), массив позиций или строка через запятую (например, `"1,midsld"`). |
 | `tlsrec_first` | `boolean` | `false` | Предварительно разбивает первую запись TLS ClientHello на уровне протокола TLS (RFC-совместимая фрагментация TLS-записей) до применения TCP-сегментации. |
-| `seqovl` | `integer` | `0` | Длина перекрытия порядковых номеров TCP (sequence overlap) в байтах (`0..=256`; `0` — отключено). |
+| `seqovl` | `integer` | `0` | Длина перекрытия порядковых номеров TCP (sequence overlap) в байтах (`0..=256`; `0`: отключено). |
 | `syndata` | `boolean` | `false` | Включает передачу начальной служебной полезной нагрузки в процессе установления TCP-соединения (`SYN`). |
-| `host_fake` | `boolean` | `false` | Включает внутриполосную вставку вспомогательного имени хоста вокруг сегмента SNI/Host (автоматически активируется при `mode: "hostfakesplit"`). |
-| `wsize` | `integer` | `0` | Ограничение начального окна приёма TCP (`0..=65535` байт; `0` — не изменять) для стимуляции сегментации `ServerHello` со стороны сервера. |
+| `host_fake` | `boolean` | `false` | Включает внутриполосную вставку вспомогательного имени хоста вокруг сегмента SNI/Host (автоматически активируется при `mode: hostfakesplit`). |
+| `wsize` / `wssize` | `integer` \| `string` | `0` | Ограничение начального окна приёма TCP (`0..=65535` байт, либо строка `"wsize:wscale"` с `wscale` в диапазоне `0..=14`; `0`: не изменять) для стимуляции сегментации `ServerHello` со стороны сервера. |
 | `wscale` | `integer` | `null` | Коэффициент масштабирования окна приёма TCP (`0..=14`), применяемый совместно с `wsize`. |
 | `scale` | `integer` | `null` | Алиас поля `wscale` (`0..=14`). |
+| `badseq_increment` / `badseq` / `tcp_seq` | `int32` \| `string` | - | Смещение порядкового номера TCP (`seq`) в служебном пакете (знаковое 32-битное целое). |
+| `badack_increment` / `badack` / `tcp_ack` | `int32` \| `string` | - | Смещение номера подтверждения TCP (`ack`) в служебном пакете (знаковое 32-битное целое). |
+| `ts_delta` | `int32` \| `string` | - | Смещение метки времени TCP Timestamp в служебном пакете. |
+| `drop_sack` | `boolean` | `false` | Исключает опцию TCP SACK в служебных сегментах. |
+| `rst_shield` | `boolean` | `false` | Защита от ложных пакетов сброса `RST` в начале соединения. |
 | `ipfrag` | `boolean` | `false` | Включает фрагментацию на уровне IP-пакетов. |
+| `ipfrag_pos_tcp` / `ipfrag_pos_udp` | `integer` | - | Смещение IP-фрагментации для TCP или UDP в байтах (`8..=512`, должно быть кратно `8`). |
+| `ip_id` | `string` | - | Политика генерации поля `IP Identification`: `"rnd"`, `"zero"` или `"seq"`. |
+| `firstbyte_delay_ms` | `integer` | `0` | Задержка перед отправкой первого байта полезной нагрузки (`0..=500` мс). |
+| `tls_minor` | `integer` \| `string` | - | Переопределение минорной версии заголовка записи TLS (`0..=4` или `"3.0"`..`"3.4"`). |
+| `http_mutations` | `string[]` | `[]` | Трансформации HTTP-заголовков: `"hostcase"`, `"domcase"`, `"methodeol"`, `"hosttab"`, `"hostdot"`, `"unixeol"`, `"hostnospace"`, `"methodspace"`, `"hostpad"`. |
 | `fake_ttl` | `integer` | `6` | Значение IP TTL / Hop Limit для служебных TCP-пакетов (`1..=128`). |
 | `fake_sni` | `string` | `"www.google.com"` | Непустое доменное имя SNI, подставляемое при формировании служебного TLS ClientHello. |
-| `sni_pool` | `string[]` | — | Список доменных имён для SNI. Если `fake_sni` не задан явно, первый непустой элемент массива используется как `fake_sni`. |
-| `fake_payload` | `string` | — | Пользовательское содержимое служебного TCP-пакета: hex-строка чётной длины с префиксом `0x` / `0X` либо обычная текстовая строка. |
-| `fake_tls` | `string` | — | Алиас поля `fake_payload`. |
+| `sni_pool` | `string[]` | - | Список доменных имён для SNI. Если `fake_sni` не задан явно, первый непустой элемент массива используется как `fake_sni`. |
+| `fake_payload` | `string` | - | Пользовательское содержимое служебного TCP-пакета: hex-строка чётной длины с префиксом `0x` / `0X` либо обычная текстовая строка. |
+| `fake_tls` | `string` | - | Алиас поля `fake_payload`. |
 | `repeats` | `integer` | `1` | Количество повторов служебного TCP-пакета (`1..=100`). |
 | `split_delay_ms` | `integer` | `1` | Пауза в миллисекундах между отправкой сегментов (`0..=1000`). |
+| `route_dna_probe` | `boolean` | `false` | Предварительное профилирование сетевых ограничений вдоль маршрута (выявление фильтрации IP, подмены DNS, сбросов рукопожатия или троттлинга после 16 KiB). |
+| `fallback_outbound` | `string` | - | Идентификатор резервного апстрима для автоматического перенаправления при срабатывании условий `fallback_on`. |
+| `fallback_on` | `string[]` | `[]` | Триггеры перенаправления на `fallback_outbound`: `"ip_block"`, `"ip_throttle_16k"`, `"exhausted"`, `"quic_dead"`. |
+| `override_address` | `string` | - | Переопределение IP-адреса или хоста назначения. |
+| `override_port` | `integer` | - | Переопределение порта назначения (`1..=65535`). |
+| `address_health` | `boolean` \| `object` | `true` | Отслеживание доступности адресов назначения и карантин недоступных IP: `{ enabled: bool, fail_threshold: 1..=10, quarantine_secs: 60..=7200, probe_attribution: bool }`. |
 
 ### Параметры UDP и QUIC
 
@@ -47,18 +65,18 @@
 | `udp_fake` | `boolean` | `true` *(для ряда TCP-пресетов `false`)* | Включает отправку серии служебных UDP-пакетов перед исходными дейтаграммами. |
 | `udp_repeats` | `integer` | `3` | Количество служебных UDP-пакетов в серии (`1..=50`). |
 | `udp_fake_ttl` | `integer` | `6` | Значение IP TTL / Hop Limit для служебных UDP-пакетов (`1..=128`). |
-| `udplen` | `integer` | `0` | Дополнительное увеличение длины исходящих UDP-дейтаграмм в байтах (`0..=256`; `0` — отключено). |
-| `udp_fake_payload` | `string` | — | Точная полезная нагрузка служебного UDP-пакета строго в шестнадцатеричном формате (опциональный префикс `0x`/`0X`, чётное число hex-символов, декодированный размер не более `1472` байт под IPv4 Ethernet MTU 1500). |
-| `udp_out_range` | `integer` \| `string` | — | Включительный диапазон порядковых номеров исходящих UDP-дейтаграмм в логическом потоке (нумерация с 1), перед каждой из которых отправляется служебная серия. Принимает целое `N` (`1..=256`, означает `1..=N`) или строку `"N"`, `"start-end"`, `"start:end"` (`1 <= start <= end <= 256`). |
+| `udplen` | `integer` | `0` | Дополнительное увеличение длины исходящих UDP-дейтаграмм в байтах (`0..=256`; `0`: отключено). |
+| `udp_fake_payload` | `string` | - | Точная полезная нагрузка служебного UDP-пакета строго в шестнадцатеричном формате (опциональный префикс `0x`/`0X`, чётное число hex-символов, декодированный размер не более `1472` байт под IPv4 Ethernet MTU 1500). |
+| `udp_out_range` | `integer` \| `string` | - | Включительный диапазон порядковых номеров исходящих UDP-дейтаграмм в логическом потоке (нумерация с 1), перед каждой из которых отправляется служебная серия. Принимает целое `N` (`1..=256`, означает `1..=N`) или строку `"N"`, `"start-end"`, `"start:end"` (`1 <= start <= end <= 256`). |
 | `udp_keep_socket` | `boolean` | `false` | Удерживать привязанный локальный UDP-сокет между отправкой служебных пакетов и последующих дейтаграмм потока. |
 | `quic_desync` | `boolean` | `true` | Включает обработку начальных пакетов QUIC (Initial) поверх UDP. |
 | `quic_repeats` | `integer` | `0` *(используется `udp_repeats` / адаптивное значение)* | Явное количество повторов для серии QUIC-пакетов (`1..=50`). |
 
-### Служебные поля и `dialer`
+### Служебные поля и `dial` / `dialer`
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
-| *Поля `dialer`* | — | — | Все стандартные поля диалера (`bind_interface`, `routing_mark`, `connect_timeout`, `domain_resolver`, `domain_strategy`, `fallback_delay`, `tcp_keep_alive` и др.). |
+| *Поля `dial` / `dialer`* | - | - | Все стандартные поля диалера (`bind_interface`, `routing_mark`, `connect_timeout`, `domain_resolver`, `domain_strategy`, `fallback_delay`, `tcp_keep_alive` и др.). |
 
 ---
 
@@ -68,19 +86,19 @@
 
 | Пресет | Принимаемые алиасы | Устанавливаемые базовые значения |
 |---|---|---|
-| `auto` | `adaptive`, `smart`, `general`, `youtube`, `google_youtube`, `discord` | `mode: "fake_split"`, `auto_tune: true`, `split_pos: "midsld"`, `fake_ttl: 6`, `udp_fake: true`. |
-| `fake_split` | `fakesplit`, `fakedsplit`, `faked_split`, `fakedsplit2`, `hostfakesplit`, `host_fake_split` | `mode: "fake_split"`, `split_pos: "midsld"`, `fake_ttl: 6`, `udp_fake: true`. |
-| `fake_disorder` | `fakedisorder`, `fakeddisorder`, `faked_disorder`, `fake,disorder`, `fake,disorder2`, `fake+disorder` | `mode: "fake_disorder"`, `split_pos: "midsld"`, `fake_ttl: 6`, `udp_fake: true`. |
-| `multi_disorder` | `multidisorder`, `multidisorder2`, `fake,multidisorder`, `fake,multidisorder2` | `mode: "multi_disorder"`, `split_pos: "midsld"`, `fake_ttl: 6`, `udp_fake: true`. |
-| `multi_split` | `multisplit`, `multisplit2`, `fake,multisplit` | `mode: "multi_split"`, `split_pos: "midsld"`, `udp_fake: false`. |
-| `split` | `split2` | `mode: "split"`, `split_pos: "midsld"`, `udp_fake: false`. |
-| `disorder` | `disorder2` | `mode: "disorder"`, `split_pos: 1`, `udp_fake: false`. |
-| `tlsrec` | `tls_rec` | `mode: "tlsrec"`, `split_pos: "sni"`, `udp_fake: false`. |
-| `fake` | `syndata` | `mode: "fake"`, `fake_ttl: 6`, `udp_fake: true`. |
-| `oob` | — | `mode: "oob"`, `split_pos: 1`, `udp_fake: false`. |
-| `disoob` | `dis_oob`, `disorder_oob` | `mode: "disoob"`, `split_pos: "midsld"`, `udp_fake: false`. |
+| `auto` | `adaptive`, `smart`, `general`, `youtube`, `google_youtube`, `discord` | `mode: fake_split`, `auto_tune: true`, `split_pos: midsld`, `fake_ttl: 6`, `udp_fake: true`. |
+| `fake_split` | `fakesplit`, `fakedsplit`, `faked_split`, `fakedsplit2`, `hostfakesplit`, `host_fake_split` | `mode: fake_split`, `split_pos: midsld`, `fake_ttl: 6`, `udp_fake: true`. |
+| `fake_disorder` | `fakedisorder`, `fakeddisorder`, `faked_disorder`, `fake,disorder`, `fake,disorder2`, `fake+disorder` | `mode: fake_disorder`, `split_pos: midsld`, `fake_ttl: 6`, `udp_fake: true`. |
+| `multi_disorder` | `multidisorder`, `multidisorder2`, `fake,multidisorder`, `fake,multidisorder2` | `mode: multi_disorder`, `split_pos: midsld`, `fake_ttl: 6`, `udp_fake: true`. |
+| `multi_split` | `multisplit`, `multisplit2`, `fake,multisplit` | `mode: multi_split`, `split_pos: midsld`, `udp_fake: false`. |
+| `split` | `split2` | `mode: split`, `split_pos: midsld`, `udp_fake: false`. |
+| `disorder` | `disorder2` | `mode: disorder`, `split_pos: 1`, `udp_fake: false`. |
+| `tlsrec` | `tls_rec` | `mode: tlsrec`, `split_pos: sni`, `udp_fake: false`. |
+| `fake` | `syndata` | `mode: fake`, `fake_ttl: 6`, `udp_fake: true`. |
+| `oob` | - | `mode: oob`, `split_pos: 1`, `udp_fake: false`. |
+| `disoob` | `dis_oob`, `disorder_oob` | `mode: disoob`, `split_pos: midsld`, `udp_fake: false`. |
 
-Явно заданные в объекте аутбаунда поля (`mode`, `split_pos`, `fooling`, `udp_fake`, `auto_tune` и т. д.) всегда имеют приоритет над значениями из `preset`.
+Явно заданные в объекте апстрима поля (`mode`, `split_pos`, `fooling`, `udp_fake`, `auto_tune` и т. д.) всегда имеют приоритет над значениями из `preset`.
 
 ### Режимы TCP (`mode`)
 
@@ -107,18 +125,18 @@
 | Положительное целое `N` | `"N"` | Смещение ровно на `N` байт от начала полезной нагрузки (например, `1`, `2`). |
 | `"sni"` | `"sniext"` | Начало поля имени хоста в расширении TLS SNI (или заголовка HTTP `Host`). |
 | `"sniext+1"` | `"sni+1"` | 1 байт после начала расширения SNI. |
-| `"host+1"` | — | 1 байт после начала имени хоста. |
+| `"host+1"` | - | 1 байт после начала имени хоста. |
 | `"midsld-2"` | `"sld-2"` | 2 байта до середины домена второго уровня (SLD). |
 | `"midsld"` | `"sld"`, `"host"` | Середина домена второго уровня (SLD) внутри SNI / HTTP `Host` (по умолчанию). |
 | `"midsld+2"` | `"sld+2"` | 2 байта после середины SLD. |
 | `"endhost-1"` | `"endsld-1"`, `"endhost"` | 1 байт до конца имени хоста. |
-| `"extlen"` | — | Поле длины расширений TLS ClientHello. |
+| `"extlen"` | - | Поле длины расширений TLS ClientHello. |
 
 ### Методы отбраковки служебного пакета (`fooling`)
 
 | Метод | Алиасы | Механизм отбраковки целевым сервером |
 |---|---|---|
-| `md5` *(по умолчанию)* | `md5sig`, `tcp_md5`, `tcp_md5sig`, `wrong-md5`, `wrong_md5` | TCP Option 19 (MD5 Signature) — детерминированно отбрасывается сетевым стеком целевого сервера независимо от числа сетевых переходов. |
+| `md5` *(по умолчанию)* | `md5sig`, `tcp_md5`, `tcp_md5sig`, `wrong-md5`, `wrong_md5` | TCP Option 19 (MD5 Signature): детерминированно отбрасывается сетевым стеком целевого сервера независимо от числа сетевых переходов. |
 | `timestamp` | `ts`, `tcp_ts`, `wrong-timestamp`, `wrong_timestamp` | Устаревшая метка времени TCP Timestamp (отбрасывается механизмом PAWS, RFC 7323). |
 | `badseq` | `seq`, `wrong-sequence`, `wrong_sequence` | Порядковый номер TCP вне актуального окна. |
 | `badack` | `ack`, `tcp_ack`, `wrong-ack`, `wrong_ack` | Номер подтверждения ACK вне окна приёма. |
@@ -135,16 +153,16 @@
 
 ### Соотношение ручного и адаптивного режимов
 
-- **Адаптивный режим (`preset: "auto"` / `mode: "adaptive"` / `auto_tune: true`, а также при неуказанном `auto_tune` для внешних не-loopback адресов):** движок использует собственный набор комбинированных стратегий TCP и UDP, автоматически выбирая оптимальный вариант для каждого хоста, выполняя горячие повторные попытки при сбое рукопожатия и обучаясь на результатах реальных соединений.
-- **Строгий ручной режим (`"auto_tune": false`):** адаптивный подбор и автоматический перебор стратегий отключены; для каждого соединения применяются исключительно заданные в конфигурации `mode`, `split_pos`, `fooling`, `tlsrec_first`, `seqovl`, `wsize`/`wscale`, `udp_*` и `quic_*`.
+- **Адаптивный режим (`preset: auto` / `mode: adaptive` / `auto_tune: true`, а также при неуказанном `auto_tune` для внешних не-loopback адресов):** движок использует расширенный ортогональный набор из 34+ комбинированных стратегий TCP и UDP (включая многоточечную фрагментацию на фазе данных, дозированный `badsum`, `wsize=1` с `wscale=6`, `ipfrag` и др.), предварительно профилирует характер сетевых ограничений на маршруте, автоматически переключается на подходящую категорию стратегий с раздельным кэшированием `TLS 1.2` и `TLS 1.3` и перенаправляет трафик на резервный узел при заданном `fallback_outbound`. Для диагностики маршрута доступны API-эндпоинты `/tachyon/desync/diagnose`, `/tachyon/desync/domains`, `/tachyon/desync/probe` и `/tachyon/desync/calibrate-ttl`.
+- **Строгий ручной режим (`auto_tune: false`):** адаптивный подбор и автоматический перебор стратегий отключены; для каждого соединения применяются исключительно заданные в конфигурации `mode`, `split_pos`, `fooling`, `tlsrec_first`, `seqovl`, `wsize`/`wscale`, `udp_*` и `quic_*`.
 
 ### Многоуровневая адаптивная память
 
 В адаптивном режиме движок поддерживает трёхуровневую иерархию памяти стратегий, чтобы сокращать число пробных соединений при обращении к новым ресурсам:
 
-1. **Уровень точного хоста** — хранит подтверждённую рабочую стратегию для конкретного домена (SNI / Host) или целевого адреса.
-2. **Уровень родительского домена и подсети** — обобщает успешный опыт на родственные поддомены (`eTLD+1`) и узлы в той же подсети, позволяя применять подходящую стратегию с первой попытки.
-3. **Глобальный рейтинг провайдера** — ведёт общую статистику эффективности стратегий в текущей сети и задаёт порядок кандидатов для ранее не встречавшихся ресурсов.
+1. **Уровень точного хоста**: хранит подтверждённую рабочую стратегию для конкретного домена (SNI / Host) или целевого адреса.
+2. **Уровень родительского домена и подсети**: обобщает успешный опыт на родственные поддомены (`eTLD+1`) и узлы в той же подсети, позволяя применять подходящую стратегию с первой попытки.
+3. **Глобальный рейтинг провайдера**: ведёт общую статистику эффективности стратегий в текущей сети и задаёт порядок кандидатов для ранее не встречавшихся ресурсов.
 
 Аналогичный учёт ведётся для UDP/QUIC-потоков и доступности IPv4/IPv6-кандидатов: при недоступности предпочтительного семейства адресов (например, при неработающем маршруте IPv6) движок временно понижает проблемный адрес и перенаправляет последующие соединения по рабочему семейству.
 
@@ -158,10 +176,10 @@
 
 ### Персистентность в `cache.db` и бережное отношение к flash
 
-При включённом `experimental.cache_file` (см. [Экспериментальные параметры](../experimental.md)) выученные профили `desync` сохраняются между перезапусками ядра:
+При включённом `state` (`experimental.cache_file` в Legacy JSON, см. [Нативный формат YAML](../tachyon-v1-yaml.md#log-api-и-state) и [Экспериментальные параметры](../experimental.md)) выученные профили `desync` сохраняются между перезапусками ядра:
 
 - Данные адаптивной памяти размещаются в отдельной волатильной области кэша (не перезаписывая основную базу при каждом обновлении записи).
-- Запись на накопитель буферизуется и выполняется отложенными пакетами согласно параметрам `experimental.cache_file.buffer_size` и `experimental.cache_file.flush_interval` (а также при корректном завершении работы).
+- Запись на накопитель буферизуется и выполняется отложенными пакетами согласно параметрам `state.buffer_size` и `state.flush_interval` (а также при корректном завершении работы).
 - Такой подход минимизирует количество циклов стирания/записи на встроенной NAND/NOR flash-памяти роутеров OpenWrt при постоянной работе.
 
 ---
@@ -172,78 +190,78 @@
 
 Подходит для большинства домашних роутеров и рабочих станций: автоматический подбор стратегий для TCP и UDP/QUIC с сохранением обученного состояния в `cache.db`.
 
-```json
-{
-  "type": "desync",
-  "tag": "desync-auto",
-  "preset": "auto",
-  "auto_tune": true,
-  "udp_fake": true,
-  "quic_desync": true,
-  "connect_timeout": "5s"
-}
+```yaml
+upstreams:
+  - id: desync-auto
+    type: desync
+    preset: auto
+    auto_tune: true
+    udp_fake: true
+    quic_desync: true
+    connect_timeout: 5s
 ```
 
 ### 2. Ручной профиль без адаптивного подбора (TCP + TLS Record Split + Window Clamp)
 
 Фиксированная конфигурация с отключённым `auto_tune`, предварительной фрагментацией TLS-записи, разбиением в двух точках, методом `md5_badack`, пользовательским пулом SNI и ограничением окна приёма `wsize`/`wscale`.
 
-```json
-{
-  "type": "desync",
-  "tag": "desync-manual-tcp",
-  "mode": "fake_split",
-  "auto_tune": false,
-  "tlsrec_first": true,
-  "split_pos": [1, "midsld"],
-  "fooling": "md5_badack",
-  "host_fake": true,
-  "seqovl": 32,
-  "wsize": 4096,
-  "wscale": 4,
-  "sni_pool": ["www.example.com", "cdn.example.net"],
-  "repeats": 2,
-  "split_delay_ms": 1,
-  "udp_fake": false,
-  "quic_desync": false
-}
+```yaml
+upstreams:
+  - id: desync-manual-tcp
+    type: desync
+    mode: fake_split
+    auto_tune: false
+    tlsrec_first: true
+    split_pos:
+      - 1
+      - midsld
+    fooling: md5_badack
+    host_fake: true
+    seqovl: 32
+    wsize: 4096
+    wscale: 4
+    sni_pool:
+      - www.example.com
+      - cdn.example.net
+    repeats: 2
+    split_delay_ms: 1
+    udp_fake: false
+    quic_desync: false
 ```
 
 ### 3. Профиль для UDP-потоков с явной служебной полезной нагрузкой и диапазоном пакетов
 
 Фиксированный ручной профиль для специализированных UDP-приложений (например, голосовых или игровых потоков) с явным hex-шаблоном `udp_fake_payload`, диапазоном `udp_out_range` и сохранением локального сокета.
 
-```json
-{
-  "type": "desync",
-  "tag": "desync-udp-custom",
-  "mode": "fake",
-  "auto_tune": false,
-  "udp_fake": true,
-  "udp_repeats": 6,
-  "udp_fake_ttl": 6,
-  "udplen": 20,
-  "udp_fake_payload": "0x000100002112a442b7e7a701bc34d686fa87dfae",
-  "udp_out_range": "1-2",
-  "udp_keep_socket": true,
-  "quic_desync": true,
-  "quic_repeats": 4
-}
+```yaml
+upstreams:
+  - id: desync-udp-custom
+    type: desync
+    mode: fake
+    auto_tune: false
+    udp_fake: true
+    udp_repeats: 6
+    udp_fake_ttl: 6
+    udplen: 20
+    udp_fake_payload: "0x000100002112a442b7e7a701bc34d686fa87dfae"
+    udp_out_range: "1-2"
+    udp_keep_socket: true
+    quic_desync: true
+    quic_repeats: 4
 ```
 
 ### 4. Беспривилегированный профиль (только фрагментация TLS-записей)
 
 Не использует raw-сокеты и работает без `CAP_NET_RAW` / прав root: выполняет только RFC-совместимое разбиение TLS-записи ClientHello в области SNI.
 
-```json
-{
-  "type": "desync",
-  "tag": "desync-tlsrec",
-  "preset": "tlsrec",
-  "auto_tune": false,
-  "split_pos": "sni",
-  "split_delay_ms": 1,
-  "udp_fake": false,
-  "quic_desync": false
-}
+```yaml
+upstreams:
+  - id: desync-tlsrec
+    type: desync
+    preset: tlsrec
+    auto_tune: false
+    split_pos: sni
+    split_delay_ms: 1
+    udp_fake: false
+    quic_desync: false
 ```

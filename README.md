@@ -36,7 +36,7 @@
   <img src="./assets/readme/metrics-board.svg" width="100%" alt="Ключевые инженерные метрики tachyon-core: 4.2 MiB RSS в простое, 22.3 ms холодный старт, 0.00 ms паузы GC, 51.7 Gbps прямой транзит, 36/39 побед в матрице, 6.9 MiB статический musl бинарник">
 </p>
 
-**tachyon-core** — независимое сетевое ядро маршрутизации, туннелирования и управления трафиком для роутеров, серверов, настольных и мобильных систем, написанное с нуля на 100% чистом **Rust (Edition 2024)** без единой строчки кода на Go или C/C++. Ядро поддерживает стандартный синтаксис JSON-конфигураций и командный интерфейс (`check -c`, `version`, `run`, `generate`, `rule-set`, `tools`) для прямой работы в существующих окружениях OpenWrt без рантайма Go и сборщика мусора.
+**tachyon-core** - независимое сетевое ядро маршрутизации, туннелирования и управления трафиком для роутеров, серверов, настольных и мобильных систем, написанное с нуля на 100% чистом **Rust (Edition 2024)** без единой строчки кода на Go или C/C++. Ядро поддерживает нативный декларативный формат YAML (`tachyon/v1`), классическую JSON-схему, прямой запуск YAML-профилей Clash/Mihomo и совместимый командный интерфейс (`check -c`, `version`, `run`, `generate`, `rule-set`, `subscription`, `probe-tls`, `desync`) для прямой работы в существующих окружениях OpenWrt без рантайма Go и сборщика мусора.
 
 Реализован полный стек транспортных и туннельных протоколов: **VLESS**, **REALITY** с автоматическим подбором постквантового обмена `X25519MLKEM768` и защитой от подмены сертификата маскировочного домена, **XHTTP** (HTTP/2 XMUX-пул + HTTP/1.1), **Hysteria2** (включая маскировку `Salamander + Gecko` / `finalmask`), **TUIC v5**, **NaiveProxy** (HTTP/2 и HTTP/3 QUIC с поддержкой `UDP-over-TCP`), **AnyTLS**, **ShadowTLS v3**, **VMess**, **Trojan**, **Shadowsocks** (AEAD и 2022), **AmneziaWG 2.0/3.x** (заголовки `H1–H4` и фрейминг рукопожатий `I1–I5`), **MASQUE / WARP** (RFC 9484), **Mieru** (TCP/UDP), **Snell v4/v6**, **FPTN**, **OpenVPN**, **Tailscale**, **uTLS** (13 профилей TLS ClientHello), адаптивный движок L4/L7-сегментации пакетов (`desync`), универсальный загрузчик и парсер подписок (`Remnawave`, `Marzban`, `3x-ui`, `Pasarguard`, `Hiddify`, `Happ crypt3/crypt4/crypt5`, `Amnezia vpn://`, `WG/AWG INI`), бинарные наборы правил `.trs` (zero-copy `mmap`) и `.srs` v5, а также адаптивный менеджер памяти, масштабирующий пулы и буферы под доступный объём ОЗУ роутера.
 
@@ -141,9 +141,9 @@
 </p>
 
 ```bash
-tachyon-core check -c /etc/sing-box/config.json                    # предстартовая валидация конфигурации
+tachyon-core check -c /etc/tachyon-core/config.yaml                  # предстартовая валидация конфигурации (YAML/JSON)
 tachyon-core version                                              # вывод версии ядра (поддержка симлинка sing-box)
-tachyon-core run -c /etc/sing-box/config.json                     # запуск рабочего процесса службы
+tachyon-core run -c /etc/tachyon-core/config.yaml                   # запуск рабочего процесса службы
 tachyon-core rule-set compile rules.json -o rules.srs            # компиляция бинарного набора правил SRS v5
 tachyon-core generate reality-keypair                             # генерация пары ключей X25519 для REALITY
 tachyon-core generate wg-keypair                                  # генерация пары ключей WireGuard / AmneziaWG
@@ -157,18 +157,18 @@ tachyon-core generate tls-keypair example.com -m 12               # самопо
 
 | Команда | Назначение | Статус |
 |:---|:---|:---:|
-| `check -c <path>` | Предстартовая проверка схемы и семантики конфига (интеграция с `watchdog.uc`) | Готово |
+| `check -c <path>` | Предстартовая проверка схемы и семантики конфига YAML/JSON (интеграция с `watchdog.uc`) | Готово |
 | `version` | Определение версии ядра (автоматическая адаптация вывода при вызове через симлинк `sing-box`) | Готово |
-| `run -c <path>` | Запуск рабочего процесса службы маршрутизации | Готово |
-| `format -c <path>` / `merge` | Форматирование и слияние JSON-конфигураций | Готово |
-| `rule-set compile\|decompile\|upgrade` | Сборка и декомпиляция бинарных наборов `.srs` (SRS v5) и обновление удалённых списков | Готово |
-| `rule-set match\|format` | Проверка срабатывания правил на тестовом адресе/домене и форматирование исходников | Готово |
-| `api` | Клиент управления и мониторинга через Clash REST API | Готово |
+| `run -c <path>` | Запуск рабочего процесса службы маршрутизации (`--overlay`, `-C`) | Готово |
+| `reload-plan` / `reload-preview` | Предпросмотр применимости горячей перезагрузки (`in_place`) и сравнение конфигов | Готово |
+| `rule-set compile\|decompile` | Сборка бинарных наборов правил `.srs` (SRS v5) и обратная декомпиляция в JSON | Готово |
+| `rule-set match\|convert-adblock` | Проверка срабатывания правил на домене/IP и конвертация списков AdBlock в бинарный `.trs` (`--split-tiers`) | Готово |
+| `probe-tls` / `desync` / `inspect` | Диагностика TLS/REALITY-рукопожатий, подбор параметров сегментации и анализ сетевой трассы | Готово |
+| `subscription` | Загрузка, расшифровка (`happ://`, `v2raytun://`, `incy://`) и бенчмарк подписок | Готово |
 | `generate reality-keypair` | Генерация пары ключей X25519 для протокола REALITY | Готово |
 | `generate wg-keypair` | Генерация ключей WireGuard и AmneziaWG | Готово |
 | `generate tls-keypair <sni> [-m <months>]` | Генерация самоподписанного TLS-сертификата и ключа ECDSA P-256 на чистом Rust | Готово |
-| `generate uuid` / `generate rand` | Генерация UUID v4 и криптостойких случайных последовательностей (`--hex` / `--base64`) | Готово |
-| `tools synech` / `tools fptn-decode` | Генерация `ECH ConfigList` и декодирование токенов доступа FPTN | Готово |
+| `fptn decode <token>` | Декодирование токенов доступа `fptn:` / `fptnb:` в JSON | Готово |
 
 </details>
 

@@ -1,6 +1,6 @@
 # Форматы наборов правил (`.trs`, `.srs`, JSON `source`) и инкрементальные дельты
 
-Документ задаёт бинарную спецификацию нативного формата **Tachyon Rule-Set (`.trs`, TSRS v2)**, формата инкрементальных дельта-патчей (**TDLT v1**), совместимого бинарного контейнера **sing-box (`.srs` v1–v5)**, текстового формата **`source` JSON**, а также интерфейс CLI `tachyon-core rule-set` и интеграцию с удалёнными репозиториями списков (`tachyon-lists`).
+Документ задаёт бинарную спецификацию нативного формата **Tachyon Rule-Set (`.trs`, TSRS v2)**, формата инкрементальных дельта-патчей (**TDLT v1**), совместимого бинарного контейнера **sing-box (`.srs` v1..v5)**, текстового формата **`source` JSON**, а также интерфейс CLI `tachyon-core rule-set` и интеграцию с удалёнными репозиториями списков (`tachyon-lists`) для `tachyon-core` (`v0.7.7`). Формат [`tachyon/v1` YAML](../02-config/tachyon-v1-yaml.md) поддерживает краткую запись `trs://<имя>`.
 
 ---
 
@@ -302,11 +302,10 @@ Offset 4..N : Zlib-сжатый поток (RFC 1950, Compression::best при �
 
 | Подкоманда | Синтаксис | Назначение и поведение |
 | --- | --- | --- |
-| `compile` | `tachyon-core rule-set compile [-o <out>] [-f srs\|trs] <source>` | Компилирует JSON `source` (или перекомпилирует `.srs`) в `.srs` (по умолчанию) или в `.trs` (если указано `-f trs`/`tsr` или выходной файл оканчивается на `.trs`/`.tsr`). Для `.srs` выполняет автопонижение версии. |
-| `decompile` | `tachyon-core rule-set decompile [-o <out>] <binary>` | Декомпилирует `.srs` (v1–v5) или `.trs` (TSRS v2, экспортируется с `version: 3`) в форматированный JSON `source`. По умолчанию заменяет расширение `.srs`/`.trs`/`.tsr` на `.json`. |
-| `match` | `tachyon-core rule-set match [-d <domain>] [-i <ip>] <path> [target]` | Проверяет попадание домена или IP-адреса в `.trs` (прямо через `mmap`), `.srs` или `.json`. Допускает позиционный второй аргумент (автораспознавание IP vs домен). Выводит `[<idx>] match` или `no match`. |
-| `format` | `tachyon-core rule-set format <path>` | Выводит красиво отформатированный JSON-документ из `.json` или `.srs` на `stdout`. |
-| `upgrade` | `tachyon-core rule-set upgrade <path>` | Обновляет версию документа `.json` или `.srs` до текущей версии схемы (`5`) и печатает результат в JSON на `stdout`. |
+| `compile` | `tachyon-core rule-set compile [-o <out>] [-f srs\|trs\|adblock] <source>` | Компилирует JSON `source` (или перекомпилирует `.srs`) в `.srs` (по умолчанию) или в `.trs` (если указано `-f trs`/`tsr` или выходной файл оканчивается на `.trs`/`.tsr`; при `-f adblock` или автоопределении Adblock/hosts собирает `.trs`). Для `.srs` выполняет автопонижение версии. |
+| `decompile` | `tachyon-core rule-set decompile [-o <out>] <binary>` | Декомпилирует `.srs` (v1..v5) или `.trs` (TSRS v2, экспортируется с `version: 3`) в форматированный JSON `source`. По умолчанию заменяет расширение `.srs`/`.trs`/`.tsr` на `.json`. |
+| `match` | `tachyon-core rule-set match [-d <domain>] [-i <ip>] <path> [target]` | Проверяет попадание домена или IP-адреса в `.trs` (прямо через `mmap`), `.srs` или `.json`. Допускает позиционный второй аргумент (автораспознавание IP и домена). Выводит `[<idx>] match` или `no match`. |
+| `convert-adblock` (алиас `convert`) | `tachyon-core rule-set convert-adblock <input...> [-o <output.trs> \| --split-tiers <dir>]` | Конвертирует списки фильтров Adblock/hosts в бинарный `.trs` (или 4 тира `adguard-*.trs` при указании `--split-tiers`). |
 
 ### Примеры команд
 
@@ -319,6 +318,9 @@ tachyon-core rule-set compile geoip-ru.srs -o geoip-ru.trs
 
 # Компиляция JSON -> совместимый .srs (с автопонижением версии)
 tachyon-core rule-set compile rules.json -o rules.srs
+
+# Конвертация списка Adblock/hosts -> .trs (TSRS v2)
+tachyon-core rule-set convert-adblock filters.txt -o adblock.trs
 
 # Проверка срабатывания на домене и IP через mmap .trs
 tachyon-core rule-set match rules.trs --domain api.example.com
@@ -334,42 +336,50 @@ tachyon-core rule-set decompile rules.trs -o rules.decoded.json
 
 Репозиторий готовых списков **`tachyon-lists`** (а также любые совместимые HTTP/CDN-зеркала) публикует предкомпилированные бинарные наборы `.trs` (TSRS v2), `.srs` (SRS v5) и инкрементальные патчи `<имя>.trs.delta` (`TDLT` v1).
 
-### Поля конфигурации `route.rule_set[]`
+### Поля конфигурации `routing.rulesets`
+
+В формате `tachyon/v1` секция `routing.rulesets` задаётся в виде отображения `tag: <спецификация>` (ключ автоматически становится `tag`, поддерживается также краткая строковая запись `trs://<имя>`, URL или локальный путь; в Legacy JSON используется массив `route.rule_set[]`).
 
 | Тип | Поля |
 | --- | --- |
-| `inline` | `type`, `tag`, `format`, `rules` |
-| `local` | `type`, `tag`, `format` (`"source"` \| `"binary"` \| `"trs"` \| `"tsr"`), `path`, `mmap` (`bool`), `mode` (`"auto"` \| `"mmap"` \| `"memory"`) |
-| `remote` | `type`, `tag`, `format`, `url`, `initial_path`, `http_client`, `update_interval` (по умолчанию `24h`), `download_detour`, `mmap` (`bool`), `delta_update` (`bool`), `cache_interval`, `cache_file`, `mode` |
+| `inline` | `type`, `tag` (необязательно при ключе в `rulesets`), `format`, `rules` |
+| `local` | `type`, `tag` (необязательно при ключе в `rulesets`), `format` (`"source"` \| `"binary"` \| `"trs"` \| `"tsr"`), `path`, `mmap` (`bool`), `mode` (`"auto"` \| `"mmap"` \| `"memory"`) |
+| `remote` | `type`, `tag` (необязательно при ключе в `rulesets`), `format`, `url`, `initial_path`, `http_client`, `update_interval` (по умолчанию `24h`), `download_detour`, `mmap` (`bool`), `delta_update` (`bool`), `cache_interval`, `cache_file`, `mode` |
 
 ### Пример конфигурации с `tachyon-lists`, zero-copy `mmap` и `delta_update`
 
-```json
-{
-  "route": {
-    "rule_set": [
-      {
-        "type": "remote",
-        "tag": "geosite-services",
-        "format": "trs",
-        "url": "https://raw.githubusercontent.com/Dushnilin/tachyon-lists/main/ruleset/geosite-services.trs",
-        "download_detour": "direct",
-        "update_interval": "12h",
-        "mmap": true,
-        "mode": "mmap",
-        "delta_update": true,
-        "cache_file": "/tmp/tachyon-rulesets/geosite-services.trs"
-      },
-      {
-        "type": "local",
-        "tag": "local-custom",
-        "format": "trs",
-        "path": "/etc/tachyon-core/custom.trs",
-        "mode": "mmap"
-      }
-    ]
-  }
-}
+```yaml
+routing:
+  rulesets:
+    tunnel-domains: trs://geosite-geolocation-!cn
+
+    geosite-services:
+      type: remote
+      format: trs
+      url: https://raw.githubusercontent.com/Dushnilin/tachyon-lists/main/ruleset/geosite-services.trs
+      download_detour: direct
+      update_interval: 12h
+      mmap: true
+      mode: mmap
+      delta_update: true
+      cache_file: /tmp/tachyon-rulesets/geosite-services.trs
+
+    local-custom:
+      type: local
+      format: trs
+      path: /etc/tachyon-core/custom.trs
+      mode: mmap
+
+    inline-corp:
+      type: inline
+      format: source
+      rules:
+        - domain_suffix:
+            - corp.internal
+
+  rules:
+    - "ruleset:tunnel-domains,geosite-services -> egress"
+    - "ruleset:local-custom,inline-corp -> direct"
 ```
 
 При каждом обновлении:

@@ -1,30 +1,28 @@
 # Спецификация HTTP и WebSocket API (Clash API и `/tachyon/*`)
 
-Контроллер управления `tachyon-core` (v0.6.2) объединяет Clash-совместимый REST/WebSocket API для панелей мониторинга (Yacd, Metacubexd, Zashboard и др.), метрики Prometheus (`/metrics`) и расширенный набор нативных эндпоинтов `/tachyon/*` для диагностики, управления LAN-устройствами, горячей проверки маршрутов и контроля ресурсов.
+Контроллер управления `tachyon-core` (v0.7.7) объединяет Clash-совместимый REST/WebSocket API для панелей мониторинга (Yacd, Metacubexd, Zashboard и др.), метрики Prometheus (`/metrics`) и расширенный набор нативных эндпоинтов `/tachyon/*` для диагностики, управления LAN-устройствами, горячей проверки маршрутов, адаптивной десинхронизации пакетов и контроля ресурсов. В [`tachyon/v1` YAML](../02-config/tachyon-v1-yaml.md) контроллер включается через секцию `api`.
 
 ## Включение и конфигурация
 
-Контроллер активируется в секции `experimental.clash_api` (см. [Экспериментальные параметры](../02-config/experimental.md)):
+Контроллер настраивается в секции `api` формата [`tachyon/v1` YAML](../02-config/tachyon-v1-yaml.md) (эквивалент `experimental.clash_api` в Legacy JSON, см. [Экспериментальные параметры](../02-config/experimental.md)):
 
-```json
-{
-  "experimental": {
-    "clash_api": {
-      "external_controller": "127.0.0.1:9090",
-      "secret": "replace-with-strong-token",
-      "external_ui": "/usr/share/tachyon-core/ui",
-      "external_ui_download_url": "https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip",
-      "external_ui_download_detour": "proxy",
-      "access_control_allow_origin": ["*"],
-      "access_control_allow_private_network": false
-    }
-  }
-}
+```yaml
+schema: tachyon/v1
+api:
+  listen: 127.0.0.1:9090
+  secret: replace-with-strong-token
+  ui: /usr/share/tachyon-core/ui
+  ui_url: https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip
+  ui_via: proxy
+  cors_origins:
+    - "*"
+  cors_private: false
 ```
 
-- Адрес `external_controller` в сокращённой форме `:9090` автоматически нормализуется в `0.0.0.0:9090`. Если `external_controller` пуст или отсутствует, HTTP-контроллер не запускается.
-- Устаревшие поля `cache_file`, `cache_id`, `store_mode`, `store_selected`, `store_fakeip` внутри `clash_api` отклоняются при старте — для персистентности используйте `experimental.cache_file`.
-- Если задан `external_ui` и указанный каталог пуст, движок при старте однократно скачивает и распаковывает ZIP-архив из `external_ui_download_url` (по умолчанию Yacd-meta) через `external_ui_download_detour` (или напрямую).
+- Адрес `listen` (`external_controller` в Legacy JSON) в сокращённой форме `:9090` автоматически нормализуется в `0.0.0.0:9090`. Если поле пустое или отсутствует, HTTP-контроллер не запускается.
+- Устаревшие поля `cache_file`, `cache_id`, `store_mode`, `store_selected`, `store_fakeip` внутри `clash_api` отклоняются при старте: для персистентности используйте верхнеуровневую секцию `state` (`experimental.cache_file` в Legacy JSON).
+- Если задан `ui` (`external_ui` в Legacy JSON) и указанный каталог пуст, движок при старте однократно скачивает и распаковывает ZIP-архив из `ui_url` (`external_ui_download_url`, по умолчанию Yacd-meta) через `ui_via` (`external_ui_download_detour`, или напрямую).
+- Поля `cors_origins` и `cors_private` соответствуют `access_control_allow_origin` и `access_control_allow_private_network` в Legacy JSON.
 
 ---
 
@@ -34,18 +32,18 @@
 
 | Параметр | Значение |
 |---|---|
-| Keep-Alive | Поддерживается; таймаут простоя между запросами — `60 с` |
+| Keep-Alive | Поддерживается; таймаут простоя между запросами: `60 с` |
 | Таймаут чтения заголовков и тела | `10 с` |
 | Таймаут записи потоковых ответов (WS / chunked) | `15 с` |
 | Максимум одновременных подключений к API | `128` |
 | Максимальный размер заголовков запроса | `16 KiB` |
-| Максимальный размер тела JSON-запроса | `64 KiB` (для `POST /tachyon/delay-batch` — `512 KiB`, для `PUT /configs` — `1 MiB`) |
+| Максимальный размер тела JSON-запроса | `64 KiB` (для `POST /tachyon/delay-batch`: `512 KiB`, для `PUT /configs`: `1 MiB`) |
 | Максимальный размер файла конфигурации в `PUT /configs` (`path`) | `16 MiB` |
 | Максимальный размер статического файла `/ui/*` | `16 MiB` (`413 Payload Too Large` при превышении) |
 
 ### Авторизация
 
-Если в `experimental.clash_api.secret` задана непустая строка:
+Если в `api.secret` (`experimental.clash_api.secret` в Legacy JSON) задана непустая строка:
 - Для обычных HTTP-запросов требуется заголовок:
   ```http
   Authorization: Bearer <secret>
@@ -54,14 +52,14 @@
   ```text
   ws://127.0.0.1:9090/traffic?token=<secret>
   ```
-- Без авторизации остаются доступными только маршруты веб-интерфейса `/ui`, `/ui/*` и браузерный `GET /` (без заголовка `Content-Type: application/json`), если настроен `external_ui`.
+- Без авторизации остаются доступными только маршруты веб-интерфейса `/ui`, `/ui/*` и браузерный `GET /` (без заголовка `Content-Type: application/json`), если настроен `api.ui` (`external_ui`).
 - При отсутствии или несовпадении токена возвращается `401 Unauthorized` с телом `{"message":"Unauthorized"}`.
 
 ### CORS и Preflight
 
-- Каждый ответ включает `Vary: Origin`, а при совпадении заголовка `Origin` со списком `access_control_allow_origin` (по умолчанию `["*"]`) добавляется `Access-Control-Allow-Origin`.
+- Каждый ответ включает `Vary: Origin`, а при совпадении заголовка `Origin` со списком `api.cors_origins` (`access_control_allow_origin`, по умолчанию `["*"]`) добавляется `Access-Control-Allow-Origin`.
 - Запросы `OPTIONS` с заголовком `Access-Control-Request-Method` перехватываются до проверки авторизации. Разрешённые методы: `GET, POST, PUT, PATCH, DELETE`; разрешённые заголовки: `Content-Type`, `Authorization`; `Access-Control-Max-Age: 300`.
-- Если включён `access_control_allow_private_network: true` и клиент передал `Access-Control-Request-Private-Network: true`, возвращается `Access-Control-Allow-Private-Network: true`.
+- Если включён `api.cors_private: true` (`access_control_allow_private_network: true`) и клиент передал `Access-Control-Request-Private-Network: true`, возвращается `Access-Control-Allow-Private-Network: true`.
 
 ### Формат ошибок
 
@@ -83,11 +81,11 @@
 | Метод | Путь | Протокол | Назначение |
 |---|---|---|---|
 | `GET` | `/` | HTTP | Приветствие `{"hello":"clash"}` или редирект `307 -> /ui/` |
-| `GET` | `/ui`, `/ui/*` | HTTP | Статические файлы веб-интерфейса (`external_ui`) |
+| `GET` | `/ui`, `/ui/*` | HTTP | Статические файлы веб-интерфейса (`api.ui` / `external_ui`) |
 | `GET` | `/version` | HTTP | Версия движка и флаги совместимости |
 | `GET` | `/configs` | HTTP | Текущие настройки контроллера, режима и уровня логов |
 | `PATCH` | `/configs` | HTTP | Смена `mode` и/или `log-level` (с опциональным `ttl_sec`) |
-| `PUT` | `/configs` | HTTP | Горячая перезагрузка конфигурации на месте (`path` или `payload`) |
+| `PUT` | `/configs` (псевдоним `/tachyon/v1/config`) | HTTP | Горячая перезагрузка конфигурации на месте (`path` или `payload`) |
 | `GET` | `/proxies` | HTTP | Список всех аутбаундов и групп (включая синтетическую `GLOBAL`) |
 | `GET` | `/proxies/{name}` | HTTP | Состояние одного аутбаунда или группы |
 | `PUT` | `/proxies/{name}` | HTTP | Переключение активного узла в группе `Selector` |
@@ -123,13 +121,13 @@
 
 ### `GET /` и `/ui/*`
 
-- Если `external_ui` не задан или клиент передал `Content-Type: application/json`, `GET /` возвращает `200 OK`:
+- Если `api.ui` (`external_ui`) не задан или клиент передал `Content-Type: application/json`, `GET /` возвращает `200 OK`:
   ```json
   {"hello": "clash"}
   ```
-- Если `external_ui` задан и `Content-Type` не равен `application/json`, `GET /` возвращает `307 Temporary Redirect` на `/ui/`.
+- Если `api.ui` задан и `Content-Type` не равен `application/json`, `GET /` возвращает `307 Temporary Redirect` на `/ui/`.
 - `GET /ui` возвращает `301 Moved Permanently` на `/ui/`.
-- `GET /ui/<asset>` отдаёт статический файл из каталога `external_ui` (для каталогов — `index.html`). Переходы `..` отклоняются с `404`.
+- `GET /ui/<asset>` отдаёт статический файл из каталога `api.ui` (для каталогов: `index.html`). Переходы `..` отклоняются с `404`.
 
 ### `GET /version`
 
@@ -139,7 +137,7 @@ curl -H "Authorization: Bearer mysecret" http://127.0.0.1:9090/version
 
 ```json
 {
-  "version": "tachyon-core 0.6.2",
+  "version": "tachyon-core 0.7.7",
   "premium": true,
   "meta": true
 }
@@ -185,22 +183,22 @@ curl -X PATCH http://127.0.0.1:9090/configs \
   -d '{"mode":"rule","log-level":"debug","ttl_sec":60}'
 ```
 
-#### `PUT /configs`
+#### `PUT /configs` (псевдоним `PUT /tachyon/v1/config`)
 
 Выполняет горячую перезагрузку конфигурации на месте (`reload_in_place`) без остановки входящих слушателей и обрыва активных соединений.
 
 | Поле тела | Описание |
 |---|---|
-| `path` | Путь к JSON-файлу конфигурации на диске (до `16 MiB`). |
-| `payload` | Текст JSON-конфигурации строкой (имеет приоритет над `path`; тело запроса до `1 MiB`). |
+| `path` | Путь к файлу конфигурации (`tachyon/v1` YAML, Clash YAML или Legacy JSON) на диске (до `16 MiB`). |
+| `payload` | Текст конфигурации (YAML или JSON) строкой (имеет приоритет над `path`; тело запроса до `1 MiB`). |
 
-Перед применением выполняется полная валидация `check_str`. При успехе возвращается `204 No Content`. Если конфигурация невалидна или затронуты секции, требующие перезапуска слушателей (`inbounds`, `clash_api`, `cache_file`, `ntp`, `network_namespaces`), возвращается `400 Bad Request` с описанием причины в `{"message": "..."}`.
+Перед применением выполняется полная валидация конфигурации. При успехе возвращается `204 No Content` (с query-параметром `?ack=1` возвращается `200 OK` с объектом `{"applied": true, "config_state": ...}`). Если конфигурация невалидна или затронуты секции, требующие перезапуска слушателей (`listeners`/`inbounds`, `api`/`clash_api`, `state`/`cache_file`, `system.ntp`/`ntp`), возвращается `400 Bad Request` с описанием причины в `{"message": "..."}`.
 
 ```bash
 curl -X PUT http://127.0.0.1:9090/configs \
   -H "Authorization: Bearer mysecret" \
   -H "Content-Type: application/json" \
-  -d '{"path":"/etc/tachyon-core/config.json"}'
+  -d '{"path":"/etc/tachyon-core/config.yaml"}'
 ```
 
 ### `GET /proxies`, `GET /proxies/{name}`, `PUT /proxies/{name}`
@@ -243,13 +241,13 @@ curl -X PUT http://127.0.0.1:9090/proxies/proxy \
 
 | Query-параметр | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `timeout` | Да | — | Таймаут пробы в миллисекундах (целое `i16`; значения `<= 0` возвращают `504`). |
+| `timeout` | Да | - | Таймаут пробы в миллисекундах (целое `i16`; значения `<= 0` возвращают `504`). |
 | `url` | Нет | `https://www.gstatic.com/generate_204` | Целевой HTTP/HTTPS URL для проверки. |
 
 Поведение:
 - Для одиночного аутбаунда возвращает `{"delay": 45}`.
 - Для группы `Selector` или `URLTest` параллельно проверяет все конечные узлы группы (до `32` одновременных проб), обновляет историю задержек и выбор `URLTest`, и возвращает карту задержек по тегам плюс итоговое поле `"delay"`.
-- При таймауте — `504 Gateway Timeout`, при ошибке подключения/TLS — `503 Service Unavailable` с полями `message` и `reason`.
+- При таймауте возвращается `504 Gateway Timeout`, при ошибке подключения/TLS возвращается `503 Service Unavailable` с полями `message` и `reason`.
 
 ```bash
 curl -H "Authorization: Bearer mysecret" \
@@ -305,10 +303,10 @@ JSON-ответ:
 
 ### Провайдеры подписок (`/providers/proxies*`)
 
-- `GET /providers/proxies` — возвращает `{"providers": {"<tag>": {...}}}`. Каждый провайдер содержит `name`, `type: "Proxy"`, `vehicleType`, `proxies` (массив объектов в формате `/proxies/{name}`), `updatedAt` и опциональный `subscriptionInfo` (`upload`, `download`, `total`, `expire`).
-- `GET /providers/proxies/{name}` — возвращает карточку одного провайдера (`404`, если не найден).
-- `PUT /providers/proxies/{name}` — принудительно загружает удалённую подписку и применяет обновление на лету (`204 No Content` при успехе, `404` при отсутствии провайдера или сбое).
-- `GET /providers/proxies/{name}/links` (псевдоним `/providers/proxies/{name}/link`) — экспортирует все узлы провайдера. Поддерживает `?format=raw` / `?raw=1` / `Accept: text/plain`, иначе возвращает JSON:
+- `GET /providers/proxies`: возвращает `{"providers": {"<tag>": {...}}}`. Каждый провайдер содержит `name`, `type: "Proxy"`, `vehicleType`, `proxies` (массив объектов в формате `/proxies/{name}`), `updatedAt` и опциональный `subscriptionInfo` (`upload`, `download`, `total`, `expire`).
+- `GET /providers/proxies/{name}`: возвращает карточку одного провайдера (`404`, если не найден).
+- `PUT /providers/proxies/{name}`: принудительно загружает удалённую подписку и применяет обновление на лету (`204 No Content` при успехе, `404` при отсутствии провайдера или сбое).
+- `GET /providers/proxies/{name}/links` (псевдоним `/providers/proxies/{name}/link`): экспортирует все узлы провайдера. Поддерживает `?format=raw` / `?raw=1` / `Accept: text/plain`, иначе возвращает JSON:
   ```json
   {
     "name": "my-sub",
@@ -320,7 +318,7 @@ JSON-ответ:
 
 ### Провайдеры наборов правил (`/providers/rules*`)
 
-- `GET /providers/rules` — возвращает карту всех подключённых `rule_set` и общую монотонно растущую ревизию:
+- `GET /providers/rules`: возвращает карту всех подключённых `rule_set` и общую монотонно растущую ревизию:
   ```json
   {
     "providers": {
@@ -337,10 +335,10 @@ JSON-ответ:
     "revision": 2
   }
   ```
-- `PUT /providers/rules` — обновляет все удалённые наборы правил (`204 No Content` или `503 Service Unavailable`).
-- `GET /providers/rules/{name}` — сведения об одном наборе правил (`404`, если не найден).
-- `PUT /providers/rules/{name}` — принудительное обновление одного набора правил (`204`, `404` или `503`).
-- `GET /providers/rules/events?since=<revision>` — long-poll ожидание обновления наборов правил. Если текущая ревизия уже отличается от `since`, отвечает немедленно `{"revision": N}`; иначе удерживает запрос до следующего обновления и возвращает `{"name": "<tag>", "revision": N}`.
+- `PUT /providers/rules`: обновляет все удалённые наборы правил (`204 No Content` или `503 Service Unavailable`).
+- `GET /providers/rules/{name}`: сведения об одном наборе правил (`404`, если не найден).
+- `PUT /providers/rules/{name}`: принудительное обновление одного набора правил (`204`, `404` или `503`).
+- `GET /providers/rules/events?since=<revision>`: long-poll ожидание обновления наборов правил. Если текущая ревизия уже отличается от `since`, отвечает немедленно `{"revision": N}`; иначе удерживает запрос до следующего обновления и возвращает `{"name": "<tag>", "revision": N}`.
 
 ### `GET /rules`
 
@@ -397,9 +395,9 @@ JSON-ответ:
     "reverseDns": {}
   }
   ```
-- `DELETE /connections` — закрывает все активные соединения (`204 No Content`).
-- `GET /connections/{id}` — карточка одного соединения по числовому `id` (`200` или `404`).
-- `DELETE /connections/{id}` — разрывает указанное соединение (`204` или `404`).
+- `DELETE /connections`: закрывает все активные соединения (`204 No Content`).
+- `GET /connections/{id}`: карточка одного соединения по числовому `id` (`200` или `404`).
+- `DELETE /connections/{id}`: разрывает указанное соединение (`204` или `404`).
 
 #### `GET /traffic`
 
@@ -419,8 +417,8 @@ Query-параметр `?level=` принимает `trace`, `debug`, `info`, `w
 
 ### Tailscale (`/tailscale*`)
 
-- `GET /tailscale` — возвращает `{"endpoints": [...]}` со статусом каждого настроенного Tailscale-эндпоинта.
-- `GET /tailscale/{tag}/ping?address=<ip>&timeout=<ms>` — пингует узел Tailscale (`200 {"latency": ...}`, `400`, `404`, `503`, `504`; `Cache-Control: no-store`).
+- `GET /tailscale`: возвращает `{"endpoints": [...]}` со статусом каждого настроенного Tailscale-эндпоинта.
+- `GET /tailscale/{tag}/ping?address=<ip>&timeout=<ms>`: пингует узел Tailscale (`200 {"latency": ...}`, `400`, `404`, `503`, `504`; `Cache-Control: no-store`).
 
 ### `GET /metrics` (Prometheus)
 
@@ -456,6 +454,7 @@ Query-параметр `?level=` принимает `trace`, `debug`, `info`, `w
 | Метод | Путь | Назначение |
 |---|---|---|
 | `GET` | `/tachyon/config-state` | PID, ревизия и SHA-256 применённой конфигурации |
+| `POST` | `/tachyon/reload-plan` (псевдоним `/tachyon/v1/reload-plan`) | Проверка применимости перезагрузки без разрыва соединений (`in_place`) для переданного конфига |
 | `POST` | `/tachyon/route-recheck` | Перепроверка маршрутов всех активных соединений |
 | `POST` | `/tachyon/delay-batch` | Пакетное измерение задержки до 64 узлов одновременно |
 | `GET`, `POST` | `/tachyon/stats` | Счётчики трафика по инбаундам, пользователям и IP (с опцией `?reset=1`) |
@@ -468,7 +467,7 @@ Query-параметр `?level=` принимает `trace`, `debug`, `info`, `w
 | `POST` | `/tachyon/connection-test` | 8-этапная диагностика соединения (псевдоним `POST /connections/test`) |
 | `POST` | `/tachyon/warp/register` | Авторегистрация учётных данных Cloudflare WARP / MASQUE |
 | `POST` | `/tachyon/dns-check` | Сравнение DNS движка с прямым UDP/53 и диагностика перехвата |
-| `GET`, `POST` | `/tachyon/failover` | Статус и возврат primary/backup групп (`POST /tachyon/failover/restore`) |
+| `GET`, `POST` | `/tachyon/failover` | Статус и возврат primary/backup групп (`POST /tachyon/failover/restore`), включая `last_switch` для `priority` |
 | `GET` | `/tachyon/memory` | RSS, VM, доступная ОЗУ системы, уровень давления памяти и размеры кэшей |
 | `POST` | `/tachyon/memory/trim` | Принудительная очистка кэшей и пулов буферов |
 | `GET`, `DELETE` | `/tachyon/flight` | Кольцевой журнал последних 128 завершённых/ошибочных соединений |
@@ -478,6 +477,12 @@ Query-параметр `?level=` принимает `trace`, `debug`, `info`, `w
 | `POST` | `/tachyon/dns/flush` | Сброс DNS-кэша и/или кэша адресов upstream-серверов |
 | `POST` | `/tachyon/outbound/reset` | Сброс сокетов/сессий аутбаунда (rebind WireGuard, re-probe URLTest) |
 | `GET` | `/tachyon/logs/recent` | Последние структурированные записи лога без потокового подключения |
+| `GET`, `DELETE` | `/tachyon/addresses` | Состояние здоровья целевых IP (`address_health`) и сброс карантина |
+| `POST` | `/tachyon/address-check` | Активная проверка и атрибуция целевых IP (с учётом `routing_mark`/`bind_interface`) |
+| `GET`, `POST`, `DELETE` | `/tachyon/desync/domains` | Просмотр изученных стратегий/результатов профилирования пути, закрепление или сброс для домена/кэша |
+| `POST` | `/tachyon/desync/probe` | Активное зондирование и верификация стратегий десинхронизации пакетов для целевого хоста |
+| `POST` | `/tachyon/desync/calibrate-ttl` | Калибровка минимального безопасного `fake_ttl` до целевого узла |
+| `POST` | `/tachyon/desync/diagnose` | Предварительная диагностика сетевых ограничений пути (фильтрация IP, подмена DNS, сброс TLS, порог 16 KiB) |
 
 ---
 
@@ -517,11 +522,11 @@ curl -X POST -H "Authorization: Bearer mysecret" http://127.0.0.1:9090/tachyon/r
 
 ### `POST /tachyon/delay-batch`
 
-Проверяет задержку списка аутбаундов параллельно (до `64` одновременных проб). Лимит тела запроса — `512 KiB`.
+Проверяет задержку списка аутбаундов параллельно (до `64` одновременных проб). Лимит тела запроса: `512 KiB`.
 
 | Поле тела | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `names` | Да | — | Массив тегов аутбаундов или групп. |
+| `names` | Да | - | Массив тегов аутбаундов или групп. |
 | `url` | Нет | `https://www.gstatic.com/generate_204` | Целевой HTTP/HTTPS URL. |
 | `timeout` | Нет | `5000` | Таймаут в мс (ограничивается `100..=30000`). |
 
@@ -697,7 +702,7 @@ curl -X POST http://127.0.0.1:9090/tachyon/devices/limit \
 
 | Поле тела | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `mac` | Да | — | MAC-адрес устройства (`aa:bb:cc:dd:ee:ff` или с `-`). |
+| `mac` | Да | - | MAC-адрес устройства (`aa:bb:cc:dd:ee:ff` или с `-`). |
 | `interface` | Нет | Все не-loopback | Имя интерфейса (например, `br-lan`); на Linux привязывает сокет через `SO_BINDTODEVICE`. |
 | `address` (или `broadcast`) | Нет | Широковещательные адреса подсетей + `255.255.255.255` | Целевой IPv4 broadcast-адрес. |
 | `port` | Нет | Порты `9` и `7` | Целевой UDP-порт (`1..=65535`). |
@@ -725,11 +730,11 @@ curl -X POST http://127.0.0.1:9090/tachyon/wol \
 
 | Поле тела | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `target` / `url` / `domain` / `host` | Да (любое из 4) | — | URL (`https://...`), `host:port`, домен или IP. |
+| `target` / `url` / `domain` / `host` | Да (любое из 4) | - | URL (`https://...`), `host:port`, домен или IP. |
 | `port` | Нет | Из URL или `443` | Целевой порт (`1..=65535`). |
 | `network` | Нет | `tcp` | `tcp` или `udp`. |
-| `source_ip`, `source_mac`, `source_hostname` | Нет | — | Симуляция атрибутов клиента LAN для правил `source_*`. |
-| `inbound`, `protocol` | Нет | — | Симуляция тега инбаунда и распознанного протокола. |
+| `source_ip`, `source_mac`, `source_hostname` | Нет | - | Симуляция атрибутов клиента LAN для правил `source_*`. |
+| `inbound`, `protocol` | Нет | - | Симуляция тега инбаунда и распознанного протокола. |
 | `probe` | Нет | `true` для TCP | Запускать ли параллельную HTTP-пробу. |
 | `timeout` | Нет | `5000` | Таймаут пробы в мс (`200..=15000`). |
 
@@ -770,16 +775,16 @@ curl -X POST http://127.0.0.1:9090/tachyon/route-check \
 
 ### `POST /tachyon/connection-test` (псевдоним `POST /connections/test`)
 
-Выполняет пошаговую диагностику соединения по 8 этапам: `dns -> rule -> outbound -> detour -> resolve -> tcp -> tls -> http` — с точным кодом отказа, длительностью и деталями на каждом шаге.
+Выполняет пошаговую диагностику соединения по 8 этапам (`dns -> rule -> outbound -> detour -> resolve -> tcp -> tls -> http`) с точным кодом отказа, длительностью и деталями на каждом шаге.
 
 | Поле тела | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `url` / `target` / `host` / `domain` | Да (любое из 4) | — | Проверяемый ресурс. |
+| `url` / `target` / `host` / `domain` | Да (любое из 4) | - | Проверяемый ресурс. |
 | `port`, `tls`, `path` | Нет | Из URL (`443`/`true`/`/` либо `80`/`false`) | Явное переопределение порта, TLS и пути. |
 | `method` | Нет | `HEAD` | HTTP-метод (только ASCII-буквы, до 16 символов). |
 | `skip_http` | Нет | `false` | Остановиться после TCP/TLS без HTTP-запроса. |
-| `outbound` | Нет | Из правил | Принудительно тестировать конкретный аутбаунд в обход правил. |
-| `inbound`, `protocol`, `source_ip`, `source_mac`, `source_hostname` | Нет | — | Контекст для этапа `rule`. |
+| `outbound` | Нет | Из правил | Принудительно тестировать конкретный аутбаунд, минуя правила маршрутизации. |
+| `inbound`, `protocol`, `source_ip`, `source_mac`, `source_hostname` | Нет | - | Контекст для этапа `rule`. |
 | `timeout_ms` (или `timeout`) | Нет | `5000` | Общий бюджет времени в мс (`100..=30000`). |
 
 ```bash
@@ -793,7 +798,7 @@ curl -X POST http://127.0.0.1:9090/tachyon/connection-test \
 
 ### `POST /tachyon/warp/register`
 
-Генерирует свежие ключи Curve25519 (WireGuard) и P-256 (MASQUE), регистрирует устройство в API Cloudflare WARP и возвращает готовые JSON-фрагменты аутбаундов `wireguard` (с `reserved`, параметрами `jc`/`jmin`/`jmax` и ротацией портов `server_ports`) и `masque`.
+Генерирует свежие ключи Curve25519 (WireGuard) и P-256 (MASQUE), регистрирует устройство в API Cloudflare WARP и возвращает готовые JSON-объекты для аутбаундов `wireguard` (с `reserved`, параметрами `jc`/`jmin`/`jmax` и ротацией портов `server_ports`) и `masque` (могут использоваться напрямую в Legacy JSON или переноситься в секцию `upstreams:` конфигурации `tachyon/v1`).
 
 | Поле тела | По умолчанию | Описание |
 |---|---|---|
@@ -824,20 +829,20 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
 ```
 
 Возможные пары `(status, advice)`:
-- `("ok", "ok")` — оба пути работают корректно;
-- `("udp53_intercepted", "enable_encrypted_dns_and_hijack")` — прямой UDP/53 вернул bogon/sinkhole-адрес;
-- `("udp53_blocked_engine_ok", "hijack_lan_udp53_to_engine")` — прямой UDP/53 недоступен, но движок разрешает домен;
-- `("engine_dns_failed", "check_upstream_dns_servers")` — сбой настроенного DNS-движка при рабочем UDP/53;
-- `("dns_unreachable", "check_wan_and_dns_servers")` — оба пути недоступны.
+- `("ok", "ok")`: оба пути работают корректно;
+- `("udp53_intercepted", "enable_encrypted_dns_and_hijack")`: прямой UDP/53 вернул bogon/sinkhole-адрес;
+- `("udp53_blocked_engine_ok", "hijack_lan_udp53_to_engine")`: прямой UDP/53 недоступен, но движок разрешает домен;
+- `("engine_dns_failed", "check_upstream_dns_servers")`: сбой настроенного DNS-движка при рабочем UDP/53;
+- `("dns_unreachable", "check_wan_and_dns_servers")`: оба пути недоступны.
 
 ### `GET|POST /tachyon/failover` и `POST /tachyon/failover/restore`
 
-- `GET /tachyon/failover` — возвращает статус всех групп `URLTest` и `Selector`: `any_on_backup` и массив `groups` (`tag`, `type`, `mode`, `primary`, `current`, `on_backup`, `primary_healthy`, `members`).
-- `POST /tachyon/failover` (или `POST /tachyon/failover/restore`) — возвращает выбранную группу (или все группы) на первичный узел `primary`. Опциональное тело: `{"group": "auto", "probe": true}` (также принимается ключ `tag`). Возвращает `restored_groups`, `any_on_backup` и обновлённый список `groups`.
+- `GET /tachyon/failover`: возвращает статус всех групп `URLTest` и `Selector`: `any_on_backup` и массив `groups` (`tag`, `type`, `mode`, `primary`, `current`, `on_backup`, `primary_healthy`, `members`). Для групп в режиме `priority` (а также в `/proxies` и `/proxies/{name}`) дополнительно возвращаются `switch_generation`, `switch_sequence` и объект `last_switch` (`from`, `to`, `reason`, `timestamp`, `trigger`).
+- `POST /tachyon/failover` (или `POST /tachyon/failover/restore`): возвращает выбранную группу (или все группы) на первичный узел `primary`. Опциональное тело: `{"group": "auto", "probe": true}` (также принимается ключ `tag`). Возвращает `restored_groups`, `any_on_backup` и обновлённый список `groups`.
 
 ### `GET /tachyon/memory` и `POST /tachyon/memory/trim`
 
-- `GET /tachyon/memory` — текущий срез памяти и кэшей:
+- `GET /tachyon/memory`: текущий срез памяти и кэшей:
   ```json
   {
     "rss_bytes": 16777216,
@@ -860,18 +865,18 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
   }
   ```
   Значения `pressure_level`: `normal`, `elevated`, `critical`.
-- `POST /tachyon/memory/trim` — вытесняет неактивные бакеты устройств, усекает кэши DNS и очищает глобальные пулы буферов. Возвращает `{"trimmed": true, "evicted": {...}, "remaining": {...}, "rss_bytes": ..., "pressure_level": ..., "under_pressure": ...}`.
+- `POST /tachyon/memory/trim`: вытесняет неактивные бакеты устройств, усекает кэши DNS и очищает глобальные пулы буферов. Возвращает `{"trimmed": true, "evicted": {...}, "remaining": {...}, "rss_bytes": ..., "pressure_level": ..., "under_pressure": ...}`.
 
 ### `GET|DELETE /tachyon/flight`
 
 Кольцевой журнал последних `128` закрытых или завершившихся ошибкой соединений (flight recorder).
 
 - `GET /tachyon/flight` поддерживает query-параметры:
-  - `only_failed=1|true|yes` — только ошибочные соединения;
-  - `outbound=<tag>` — фильтр по тегу аутбаунда;
-  - `limit=<1..128>` — максимум возвращаемых записей (по умолчанию `128`).
+  - `only_failed=1|true|yes`: только ошибочные соединения;
+  - `outbound=<tag>`: фильтр по тегу аутбаунда;
+  - `limit=<1..128>`: максимум возвращаемых записей (по умолчанию `128`).
   Каждая запись содержит `id`, `timestamp_ms`, `network`, `inbound`, `source`, `host`, `destination`, `outbound`, `rule`, `upload`, `download`, `duration_ms`, `status`, `error_kind`, `error_detail`, `dial_ms`, `ttfb_ms`.
-- `DELETE /tachyon/flight` — очищает журнал и возвращает `{"cleared": N}`.
+- `DELETE /tachyon/flight`: очищает журнал и возвращает `{"cleared": N}`.
 
 ### `GET|POST /tachyon/leak`
 
@@ -889,7 +894,7 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
 - `connections` (`active`, `inbound_cap_drops`, `upload_total`, `download_total`);
 - `udp_nat` (`active`, `evictions_total`);
 - `dns` (`cache_entries`, `cache_hits`, `cache_stale_hits`, `cache_misses`, `reverse_entries`, `fakeip`, `servers`);
-- `outbounds` (счётчики `dial_ok`, `dial_fail`, `ewma_handshake_ms`, `last_err_class`, `errors_by_class`; для WireGuard дополнительно `wg_up`, `wg_last_handshake_age_secs`, `wg_rx_bytes`, `wg_tx_bytes`; для `Selector`/`URLTest` — `selected`).
+- `outbounds` (счётчики `dial_ok`, `dial_fail`, `ewma_handshake_ms`, `last_err_class`, `errors_by_class`; для WireGuard дополнительно `wg_up`, `wg_last_handshake_age_secs`, `wg_rx_bytes`, `wg_tx_bytes`; для `Selector`/`URLTest`: `selected`).
 
 ### `GET /tachyon/anomalies`
 
@@ -924,7 +929,7 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
 
 | Поле тела | Значения | По умолчанию | Описание |
 |---|---|---|---|
-| `scope` | `cache`, `upstream`, `all` | `all` | `cache` — кэш ответов и reverse DNS; `upstream` — кэш разрешённых адресов upstream-серверов; `all` — оба кэша. |
+| `scope` | `cache`, `upstream`, `all` | `all` | `cache`: кэш ответов и reverse DNS; `upstream`: кэш разрешённых адресов upstream-серверов; `all`: оба кэша. |
 
 ```bash
 curl -X POST http://127.0.0.1:9090/tachyon/dns/flush \
@@ -939,7 +944,7 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns/flush \
 
 | Поле тела | Обязательный | По умолчанию | Описание |
 |---|---|---|---|
-| `tag` | Да | — | Тег сбрасываемого аутбаунда (`404`, если не найден). |
+| `tag` | Да | - | Тег сбрасываемого аутбаунда (`404`, если не найден). |
 | `close_sessions` | Нет | `true` | Закрывать ли активные соединения, использующие этот тег. |
 | `stalled_only_ms` | Нет | `null` | Если указано, закрываются только простаивающие дольше порога сессии. |
 
@@ -987,3 +992,19 @@ curl -H "Authorization: Bearer mysecret" \
   ]
 }
 ```
+
+### `POST /tachyon/reload-plan` (псевдоним `/tachyon/v1/reload-plan`)
+
+Принимает кандидатскую конфигурацию (`path`, `payload` или `config`) и оценивает, может ли она быть применена без разрыва активных соединений (`in_place: true/false`), сравнивая нормализованный дайджест Data Plane с текущим состоянием.
+
+### `GET|DELETE /tachyon/addresses` и `POST /tachyon/address-check`
+
+- `GET /tachyon/addresses`: выводит таблицу состояния здоровья целевых IP-адресов (`address_health`) и список адресов в карантине; `DELETE` очищает кэш здоровья адресов.
+- `POST /tachyon/address-check`: проверяет доступность указанных `ips` или `host` (`port`, `timeout_ms`, `outbound`, `routing_mark`, `bind_interface`) напрямую через WAN без зацикливания через TUN/TProxy.
+
+### `GET|POST|DELETE /tachyon/desync/domains`, `POST /tachyon/desync/probe`, `POST /tachyon/desync/calibrate-ttl`, `POST /tachyon/desync/diagnose`
+
+- `GET /tachyon/desync/domains`: возвращает таблицу изученных стратегий `desync` и результатов профилирования пути по доменам; `POST` закрепляет или сбрасывает стратегию для `host`; `DELETE ?host=<name>` (или без параметров) удаляет запись домена или сбрасывает адаптивный кэш.
+- `POST /tachyon/desync/probe`: тестирует стратегии десинхронизации пакетов для указанного `host` (`port`, `ip`, `timeout_ms`).
+- `POST /tachyon/desync/calibrate-ttl`: определяет минимальное безопасное значение `fake_ttl` до целевого узла.
+- `POST /tachyon/desync/diagnose`: выполняет предварительную диагностику сетевых ограничений пути для `host` (`port`, `ip`, `timeout_ms`) и возвращает структурированный `report` (`{"ok": true, "report": ...}`).

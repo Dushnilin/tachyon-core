@@ -13,8 +13,8 @@
 
 ### Что видит и хранит процесс локально
 - **Метаданные маршрутизации:** как и любое другое прокси-ядро, в рамках обработки входящего трафика процесс видит адреса назначения, порты, доменные имена (из DNS, HTTP `Host` и TLS SNI при включённом `sniff`), а также объёмы и тайминги потоков.
-- **Локальные файлы:** ядро обращается только к файлам конфигурации (`-c`, `-C`, `--overlay`), файлу состояния `cache.db` (если явно включена секция `experimental.cache_file`) и файлу журнала (если задан `log.output`, например `/tmp/tachyon-core/tachyon-core.log`).
-- **Локальный API и метрики:** эндпоинты Clash/Tachyon API и Prometheus (`/metrics`) работают только при включённой секции `experimental.clash_api.external_controller`. Для защиты рекомендуется привязывать контроллер к `127.0.0.1` и всегда задавать `secret`.
+- **Локальные файлы:** ядро обращается только к файлам конфигурации (`-c`, `-C`, `--overlay`), файлу состояния `cache.db` (если явно включена секция `state` / `experimental.cache_file`) и файлу журнала (если задан `log.output`, например `/tmp/tachyon-core/tachyon-core.log`).
+- **Локальный API и метрики:** эндпоинты Clash/Tachyon API и Prometheus (`/metrics`) работают только при включённой секции `api.listen` (`experimental.clash_api.external_controller` в Legacy JSON). Для защиты рекомендуется привязывать контроллер к `127.0.0.1` и всегда задавать `secret`.
 
 ---
 
@@ -24,14 +24,14 @@
 
 | Источник / подсистема | Когда активируется | Куда подключается | Как отключить или переопределить |
 |---|---|---|---|
-| **Прокси-аутбаунды и туннели (`outbounds`, `endpoints`)** | Постоянно при обработке клиентского трафика | Серверы, явно указанные в конфиге, либо прямые адреса (`direct`) по правилам `route` | Управляется секцией `route` и списком `outbounds` |
+| **Прокси-апстримы и туннели (`upstreams`, в JSON `outbounds`/`endpoints`)** | Постоянно при обработке клиентского трафика | Серверы, явно указанные в конфиге, либо прямые адреса (`direct`) по правилам `routing` (`route`) | Управляется секцией `routing` (`route`) и списком `upstreams` (`outbounds`) |
 | **DNS-клиент (`dns.servers`)** | При разрешении имён через настроенные серверы | Только DNS-серверы из `dns.servers` (`udp`, `tcp`, `tls`, `https`, `quic`, `h3`) | Заменить на локальный резолвер (`local`) или внутренний DNS-сервер |
-| **Проверка задержки (`urltest`, `/proxies/*/delay`, `/tachyon/delay-batch`)** | Только при наличии группы `urltest` в конфиге или ручном запросе через API | Поле `url` из конфига; если не задано, по умолчанию `https://www.gstatic.com/generate_204` | Задать собственный `url` (в том числе локальный) или не использовать `urltest` |
-| **Удалённые наборы правил (`route.rule_set` с `type: "remote"`)** | При наличии `remote`-списков и срабатывании `update_interval` | Только URL из поля `url` конкретного `rule_set` | Использовать `type: "local"` (`.trs` / `.srs`) или `inline` |
-| **Загрузка веб-интерфейса (`experimental.clash_api.external_ui`)** | Однократно при старте, если указан `external_ui`, а каталог пуст | `external_ui_download_url`; если не задан, `https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip` | Не задавать `external_ui` или заранее распаковать файлы в каталог |
-| **NTP-клиент (`ntp`)** | Только при `ntp.enabled: true` (по умолчанию выключен) | Обязательное поле `ntp.server` (дефолтного внешнего сервера нет) | Не включать секцию `ntp` или указать локальный NTP-сервер |
-| **Эндпоинт Tailscale (`endpoints` с `type: "tailscale"`)** | Только при наличии эндпоинта `tailscale` в конфиге | `control_url` (по умолчанию `https://controlplane.tailscale.com`) и узлы DERP | Не добавлять эндпоинт `tailscale` или указать свой `control_url` (Headscale) |
-| **Ручные диагностические API (`/tachyon/*`)** | Только при включённом `clash_api` и явном HTTP-запросе от пользователя/контроллера | `POST /tachyon/warp/register` обращается к `api.devices.cloudflare.com` / `api.cloudflareclient.com`; `POST /tachyon/dns-check` к `udp_server` (по умолчанию `1.1.1.1:53`); `POST /tachyon/connection-test` к переданному URL | Отключить `clash_api`, ограничить к `127.0.0.1` + `secret` или не вызывать эти методы |
+| **Проверка задержки (`auto`/`urltest`, `/proxies/*/delay`, `/tachyon/delay-batch`)** | Только при наличии авто-группы (`type: auto` / `urltest`) в конфиге или ручном запросе через API | Поле `probe.url` (`url`) из конфига; если не задано, по умолчанию `https://www.gstatic.com/generate_204` | Задать собственный `url` (в том числе локальный) или не использовать `auto`/`urltest` |
+| **Удалённые наборы правил (`routing.rulesets` / `route.rule_set` `remote`)** | При наличии `remote`-списков (`trs://` / `srs://`) и срабатывании интервала обновления | Только URL из поля `url` конкретного набора правил | Использовать `type: local` (`.trs` / `.srs`) или `inline` |
+| **Загрузка веб-интерфейса (`api.ui` / `experimental.clash_api.external_ui`)** | Однократно при старте, если указан каталог UI (`ui` / `external_ui`), а каталог пуст | `ui_url` (`external_ui_download_url`); если не задан, `https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip` | Не задавать `api.ui` или заранее распаковать файлы в каталог |
+| **NTP-клиент (`system.ntp` / `ntp`)** | Только при `ntp.enabled: true` (по умолчанию выключен) | Обязательное поле `ntp.server` (дефолтного внешнего сервера нет) | Не включать секцию `ntp` или указать локальный NTP-сервер |
+| **Апстрим Tailscale (`upstreams` / `endpoints` с `type: tailscale`)** | Только при наличии туннеля `tailscale` в конфиге | `control_url` (по умолчанию `https://controlplane.tailscale.com`) и узлы DERP | Не добавлять `tailscale` или указать свой `control_url` (Headscale) |
+| **Ручные диагностические API (`/tachyon/*`)** | Только при включённом `api` (`clash_api`) и явном HTTP-запросе от пользователя/контроллера | `POST /tachyon/warp/register` обращается к `api.devices.cloudflare.com` / `api.cloudflareclient.com`; `POST /tachyon/dns-check` к `udp_server` (по умолчанию `1.1.1.1:53`); `POST /tachyon/connection-test` к переданному URL | Отключить `api`, ограничить к `127.0.0.1` + `secret` или не вызывать эти методы |
 
 ---
 
@@ -134,7 +134,7 @@ nft add rule inet tachyon_audit_guard postrouting oifname "$HOST_IF" ip saddr 10
 echo "[1/3] Запустите в отдельном терминале захват пакетов:"
 echo "      sudo tcpdump -ni ${VETH_HOST} -nn"
 echo "[2/3] Запустите tachyon-core в изоляции:"
-echo "      sudo ip netns exec ${NS} /usr/bin/tachyon-core run -c /tmp/audit-config.json"
+echo "      sudo ip netns exec ${NS} /usr/bin/tachyon-core run -c /tmp/audit-config.yaml"
 echo "[3/3] Прогоните запрос через SOCKS5:"
 echo "      sudo ip netns exec ${NS} curl -fsS --socks5-hostname 127.0.0.1:2080 https://example.com -o /dev/null && echo OK"
 echo "      После теста проверьте счётчики: sudo nft list table inet tachyon_audit_guard"
@@ -150,7 +150,7 @@ read -r -p "Нажмите Enter после завершения проверк�
 ```bash
 # Только сетевые подключения, запуск процессов и открытие файлов конфигурации/состояния
 strace -f -e trace=connect,sendto,sendmsg,execve,openat \
-  /usr/bin/tachyon-core run -c /tmp/audit-config.json 2>&1 | tee /tmp/tachyon-strace.log
+  /usr/bin/tachyon-core run -c /tmp/audit-config.yaml 2>&1 | tee /tmp/tachyon-strace.log
 ```
 
 Проверьте в `/tmp/tachyon-strace.log`:

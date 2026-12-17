@@ -1,0 +1,60 @@
+schema: tachyon/v1
+
+log:
+  level: info
+  timestamp: true
+
+listeners:
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:1080
+
+  - id: tun-in
+    type: tun
+    interface_name: tun-opt
+    mtu: 1500
+    address:
+      - 172.19.10.1/30
+    auto_route: true
+    strict_route: true
+    stack: smoltcp
+
+upstreams:
+  - id: desync-adaptive
+    type: desync
+    preset: adaptive
+    auto_tune: true
+    quic_desync: true
+    udp_out_range: 1-2
+
+  - id: direct
+    type: direct
+
+dns:
+  servers:
+    - id: dns-local
+      url: local
+    - id: dns-doh
+      url: https://9.9.9.9/dns-query
+  default: dns-doh
+  strategy: prefer_ipv4
+  rules:
+    - "suffix:.lan,.local,.corp.example -> dns-local"
+
+routing:
+  auto_detect_interface: true
+  default_resolver: dns-local
+  rules:
+    - timeout: 300ms
+      to: sniff
+    - "protocol:dns -> hijack-dns"
+    - "ip_private -> direct"
+    - "suffix:.corp.example,.local -> direct"
+    - domain_suffix:
+        - .video.example.org
+        - .media.example.net
+      time_window:
+        - "mon-fri 09:00-18:00 UTC+3"
+      to: direct
+    - "suffix:.video.example.org,.media.example.net,.cdn.example.com -> desync-adaptive"
+  default: direct

@@ -13,8 +13,8 @@ Starting with `v0.1.3`, `tachyon-core` is distributed in Builds-Only format from
 
 ### What the Process Sees and Stores Locally
 - **Routing metadata:** like any proxy or routing engine, processing inbound traffic requires inspecting destination addresses, ports, domain names (from DNS, HTTP `Host`, and TLS SNI when `sniff` is enabled), plus stream byte counts and timings.
-- **Local filesystem access:** the process reads/writes only user-supplied configuration files (`-c`, `-C`, `--overlay`), the local state file `cache.db` (when `experimental.cache_file` is enabled), and the log file specified in `log.output` (for example `/tmp/tachyon-core/tachyon-core.log`).
-- **Local API and metrics:** Clash/Tachyon API endpoints and Prometheus (`/metrics`) are active only when `experimental.clash_api.external_controller` is explicitly configured. Bind the controller to `127.0.0.1` and always configure a strong `secret`.
+- **Local filesystem access:** the process reads/writes only user-supplied configuration files (`-c`, `-C`, `--overlay`), the local state file `cache.db` (when `state` / `experimental.cache_file` is enabled), and the log file specified in `log.output` (for example `/tmp/tachyon-core/tachyon-core.log`).
+- **Local API and metrics:** Clash/Tachyon API endpoints and Prometheus (`/metrics`) are active only when `api.listen` (`experimental.clash_api.external_controller` in Legacy JSON) is explicitly configured. Bind the controller to `127.0.0.1` and always configure a strong `secret`.
 
 ---
 
@@ -24,14 +24,14 @@ Every packet leaving the local host from `tachyon-core` is triggered strictly by
 
 | Subsystem / Source | When Active | Destination | How to Disable or Override |
 |---|---|---|---|
-| **Proxy outbounds & tunnels (`outbounds`, `endpoints`)** | Always while forwarding client traffic | Only servers declared in your config or `direct` targets selected by `route` rules | Controlled via `route` rules and `outbounds` |
+| **Proxy upstreams & tunnels (`upstreams`, Legacy `outbounds`/`endpoints`)** | Always while forwarding client traffic | Only servers declared in your config or `direct` targets selected by `routing` (`route`) rules | Controlled via `routing` (`route`) rules and `upstreams` (`outbounds`) |
 | **DNS client (`dns.servers`)** | When resolving names through configured resolvers | Only DNS servers listed in `dns.servers` (`udp`, `tcp`, `tls`, `https`, `quic`, `h3`) | Use `local` or point to your own internal resolver |
-| **Delay probes (`urltest`, `/proxies/*/delay`, `/tachyon/delay-batch`)** | Only if `urltest` is configured or a user/UI triggers an API delay check | Configured `url`; defaults to `https://www.gstatic.com/generate_204` if omitted | Set a custom (or local) `url`, or omit `urltest` groups |
-| **Remote rule-sets (`route.rule_set` with `type: "remote"`)** | When remote rule-sets are configured and `update_interval` elapses | Only the `url` configured on each `rule_set` | Switch to `type: "local"` (`.trs` / `.srs`) or `inline` |
-| **External dashboard download (`experimental.clash_api.external_ui`)** | Once at startup if `external_ui` is set and the target directory is empty | `external_ui_download_url`; defaults to `https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip` if omitted | Omit `external_ui` or pre-populate the directory locally |
-| **NTP client (`ntp`)** | Disabled by default; active only when `ntp.enabled: true` | Required `ntp.server` field (there is no hardcoded fallback NTP host) | Keep `ntp` disabled or use a local NTP server |
-| **Tailscale endpoint (`endpoints` with `type: "tailscale"`)** | Only when a `tailscale` endpoint is explicitly configured | `control_url` (defaults to `https://controlplane.tailscale.com`) and DERP relays | Do not configure a `tailscale` endpoint, or set a self-hosted `control_url` (Headscale) |
-| **Manual diagnostic APIs (`/tachyon/*`)** | Only when `clash_api` is enabled and explicitly invoked by a user/controller | `POST /tachyon/warp/register` contacts `api.devices.cloudflare.com` / `api.cloudflareclient.com`; `POST /tachyon/dns-check` queries `udp_server` (defaults to `1.1.1.1:53`); `POST /tachyon/connection-test` probes the requested URL | Disable `clash_api`, bind to `127.0.0.1` with `secret`, or do not invoke those endpoints |
+| **Delay probes (`auto`/`urltest`, `/proxies/*/delay`, `/tachyon/delay-batch`)** | Only if an `auto`/`urltest` group is configured or a user/UI triggers an API delay check | Configured `probe.url` (`url`); defaults to `https://www.gstatic.com/generate_204` if omitted | Set a custom (or local) `url`, or omit `auto`/`urltest` groups |
+| **Remote rule-sets (`routing.rulesets` / `route.rule_set` `remote`)** | When remote rule-sets (`trs://` / `srs://`) are configured and refresh interval elapses | Only the `url` configured on each rule-set | Switch to `type: local` (`.trs` / `.srs`) or `inline` |
+| **External dashboard download (`api.ui` / `experimental.clash_api.external_ui`)** | Once at startup if UI directory (`ui` / `external_ui`) is set and empty | `ui_url` (`external_ui_download_url`); defaults to `https://github.com/MetaCubeX/Yacd-meta/archive/gh-pages.zip` if omitted | Omit `api.ui` or pre-populate the directory locally |
+| **NTP client (`system.ntp` / `ntp`)** | Disabled by default; active only when `ntp.enabled: true` | Required `ntp.server` field (there is no hardcoded fallback NTP host) | Keep `ntp` disabled or use a local NTP server |
+| **Tailscale upstream (`upstreams` / `endpoints` with `type: tailscale`)** | Only when a `tailscale` tunnel is explicitly configured | `control_url` (defaults to `https://controlplane.tailscale.com`) and DERP relays | Do not configure `tailscale`, or set a self-hosted `control_url` (Headscale) |
+| **Manual diagnostic APIs (`/tachyon/*`)** | Only when `api` (`clash_api`) is enabled and explicitly invoked by a user/controller | `POST /tachyon/warp/register` contacts `api.devices.cloudflare.com` / `api.cloudflareclient.com`; `POST /tachyon/dns-check` queries `udp_server` (defaults to `1.1.1.1:53`); `POST /tachyon/connection-test` probes the requested URL | Disable `api`, bind to `127.0.0.1` with `secret`, or do not invoke those endpoints |
 
 ---
 
@@ -84,7 +84,7 @@ Goal: place `tachyon-core` in an isolated network namespace `tachyon_audit`, rou
 set -euo pipefail
 
 # Replace with your test proxy server IP/port (for the cleanest test, specify
-# the server IP directly in audit-config.json or add a rule for your DNS IP)
+# the server IP directly in audit-config.yaml or add a rule for your DNS IP)
 # and your host WAN interface
 ALLOWED_PROXY_IP="203.0.113.10"
 ALLOWED_PROXY_PORT="443"
@@ -132,7 +132,7 @@ nft add rule inet tachyon_audit_guard postrouting oifname "$HOST_IF" ip saddr 10
 echo "[1/3] Start packet capture in another terminal:"
 echo "      sudo tcpdump -ni ${VETH_HOST} -nn"
 echo "[2/3] Start tachyon-core inside the isolated namespace:"
-echo "      sudo ip netns exec ${NS} /usr/bin/tachyon-core run -c /tmp/audit-config.json"
+echo "      sudo ip netns exec ${NS} /usr/bin/tachyon-core run -c /tmp/audit-config.yaml"
 echo "[3/3] Send test traffic through SOCKS5:"
 echo "      sudo ip netns exec ${NS} curl -fsS --socks5-hostname 127.0.0.1:2080 https://example.com -o /dev/null && echo OK"
 echo "      Inspect counters afterwards: sudo nft list table inet tachyon_audit_guard"
@@ -147,7 +147,7 @@ On Linux, you can inspect every socket connection, subprocess execution, and fil
 
 ```bash
 strace -f -e trace=connect,sendto,sendmsg,execve,openat \
-  /usr/bin/tachyon-core run -c /tmp/audit-config.json 2>&1 | tee /tmp/tachyon-strace.log
+  /usr/bin/tachyon-core run -c /tmp/audit-config.yaml 2>&1 | tee /tmp/tachyon-strace.log
 ```
 
 Verify in `/tmp/tachyon-strace.log`:

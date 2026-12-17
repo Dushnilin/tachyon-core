@@ -1,6 +1,6 @@
 # Транспортный уровень, мультиплексирование и UDP-over-TCP
 
-Документ описывает проводные (wire) контракты, параметры конфигурации и правила взаимодействия для потоковых транспортов (`transport`), уровня мультиплексирования (`multiplex`) и туннелирования датаграмм UDP-over-TCP (`udp_over_tcp`) в `tachyon-core` (v0.6.2).
+Документ описывает проводные (wire) контракты, параметры конфигурации (`tachyon/v1` YAML / JSON) и правила взаимодействия для потоковых транспортов (`transport`), уровня мультиплексирования (`mux` / `multiplex`) и туннелирования датаграмм UDP-over-TCP (`udp_over_tcp`) в `tachyon-core` (`v0.7.7`).
 
 ---
 
@@ -326,10 +326,10 @@ sequenceDiagram
 | Протокол (`multiplex.protocol`) | Идентификатор на проводе | Валидация конфигурации | Outbound | Inbound |
 | --- | --- | --- | --- | --- |
 | `h2mux` (или `""` по умолчанию) | `0x02` | Поддерживается | Полная поддержка | Полная поддержка |
-| `smux` | `0x00` | Принимается схемой | Отклоняется при открытии потока (`not supported`) | Отклоняется при рукопожатии (`unsupported protocol 0`) |
-| `yamux` | `0x01` | Принимается схемой | Отклоняется при открытии потока (`not supported`) | Отклоняется при рукопожатии (`unsupported protocol 1`) |
+| `smux` | `0x00` | Поддерживается | Полная поддержка (с `padding`) | Полная поддержка (с `padding`) |
+| `yamux` | `0x01` | Поддерживается | Полная поддержка (с `padding`) | Полная поддержка (с `padding`) |
 
-> `smux` и `yamux` намеренно не эмулируются частично: конфиги с этими значениями проходят разбор параметров, но на этапе установления сессии возвращается явная ошибка. Рекомендуемый и стандартный протокол мультиплексирования в экосистеме sing-box и `tachyon-core` — `h2mux`.
+> Все три протокола мультиплексирования (`h2mux`, `smux`, `yamux`) в составе `sing-mux` поддерживаются как на клиентской, так и на серверной стороне (начиная с `v0.7.0`), включая опциональный паддинг первых 16 кадров (`padding`). Рекомендуемый протокол по умолчанию: `h2mux`.
 
 ### Проводной протокол `h2mux` (`sp.mux.sing-box.arpa:444`)
 
@@ -424,20 +424,27 @@ sequenceDiagram
 
 ### Конфигурация `udp_over_tcp`
 
-Допустимы булева и объектная формы:
+Допустимы булева и объектная формы (в `tachyon/v1` YAML внутри записи `upstreams:`):
 
-```json
-{
-  "udp_over_tcp": true
-}
+```yaml
+upstreams:
+  - id: ss-uot
+    type: shadowsocks
+    server: edge.example.com:8388
+    method: aes-256-gcm
+    password: secret
+    udp_over_tcp: true
 ```
-```json
-{
-  "udp_over_tcp": {
-    "enabled": true,
-    "version": 2
-  }
-}
+```yaml
+upstreams:
+  - id: ss-uot-v2
+    type: shadowsocks
+    server: edge.example.com:8388
+    method: aes-256-gcm
+    password: secret
+    udp_over_tcp:
+      enabled: true
+      version: 2
 ```
 
 - `true` или `{"enabled": true}` (либо `version: 0`) выбирает **версию 2** (по умолчанию).
@@ -491,59 +498,62 @@ sequenceDiagram
 - для v1 сразу запускается цикл чтения кадров `PerDatagram`;
 - каждая извлечённая датаграмма маршрутизируется через общий `Router` как полноценное UDP-соединение, а ответные датаграммы упаковываются в тот же формат и возвращаются в клиентский поток.
 
-### Примеры конфигурации
+### Примеры конфигурации (`tachyon/v1` YAML)
 
 #### XHTTP с `extra`, `xmux` и `h2_params`
 
-```json
-{
-  "type": "vless",
-  "tag": "vless-xhttp",
-  "server": "edge.example.com",
-  "server_port": 443,
-  "uuid": "00000000-0000-0000-0000-000000000000",
-  "tls": {
-    "enabled": true,
-    "server_name": "edge.example.com",
-    "alpn": ["h2", "http/1.1"]
-  },
-  "transport": {
-    "type": "xhttp",
-    "host": "edge.example.com",
-    "path": "/api/v1/stream",
-    "mode": "packet-up",
-    "x_padding_bytes": "100-1000",
-    "x_padding_obfs_mode": true,
-    "x_padding_placement": "header",
-    "x_padding_header": "X-Request-Nonce",
-    "x_padding_method": "tokenish",
-    "xmux": {
-      "max_connections": "2-4",
-      "h_max_request_times": "600-900",
-      "h_max_reusable_secs": "1800-3000",
-      "h_keep_alive_period": 45
-    },
-    "h2_params": {
-      "max_frame_size": 1048576,
-      "initial_window_size": 2097152,
-      "idle_timeout": "300s"
-    }
-  }
-}
+```yaml
+upstreams:
+  - id: vless-xhttp
+    type: vless
+    server: edge.example.com:443
+    uuid: 00000000-0000-4000-8000-000000000001
+    tls:
+      sni: edge.example.com
+      alpn:
+        - h2
+        - http/1.1
+    transport:
+      type: xhttp
+      host: edge.example.com
+      path: /api/v1/stream
+      mode: packet-up
+      x_padding_bytes: 100-1000
+      x_padding_obfs_mode: true
+      x_padding_placement: header
+      x_padding_header: X-Request-Nonce
+      x_padding_method: tokenish
+      xmux:
+        max_connections: 2-4
+        h_max_request_times: 600-900
+        h_max_reusable_secs: 1800-3000
+        h_keep_alive_period: 45
+      h2_params:
+        max_frame_size: 1048576
+        initial_window_size: 2097152
+        idle_timeout: 300s
 ```
 
-#### VLESS / VMess с `h2mux`, `padding` и `smart_queue`
+#### VLESS / VMess с `profiles.mux`, `h2mux`, `padding` и `smart_queue`
 
-```json
-{
-  "multiplex": {
-    "enabled": true,
-    "protocol": "h2mux",
-    "max_connections": 4,
-    "min_streams": 4,
-    "padding": true,
-    "smart_queue": true,
-    "bulk_threshold_bytes": 131072
-  }
-}
+```yaml
+profiles:
+  mux:
+    h2mux-smart:
+      protocol: h2mux
+      max_connections: 4
+      min_streams: 4
+      padding: true
+      smart_queue: true
+      bulk_threshold_bytes: 131072
+
+upstreams:
+  - id: vless-mux
+    type: vless
+    server: edge.example.com:443
+    uuid: 00000000-0000-4000-8000-000000000001
+    tls:
+      sni: edge.example.com
+    mux:
+      use: h2mux-smart
 ```

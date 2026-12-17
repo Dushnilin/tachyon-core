@@ -1,20 +1,20 @@
 # Интеграция `tachyon-core` на Linux-серверах и в Docker
 
-Руководство описывает развёртывание `tachyon-core` (v0.6.2) на Linux-серверах и шлюзах под управлением `systemd`, запуск в контейнерах Docker / `docker-compose`, локальную сборку статических артефактов через `core.Dockerfile` и системную настройку сетевого стека (`sysctl`).
+Руководство описывает развёртывание `tachyon-core` (v0.7.7) на Linux-серверах и шлюзах под управлением `systemd`, запуск в контейнерах Docker / `docker-compose`, локальную сборку статических артефактов через `core.Dockerfile` и системную настройку сетевого стека (`sysctl`).
 
 ## Выбор бинарного файла
 
 | Артефакт релиза | Тип линковки | Рекомендуемый сценарий |
 |---|---|---|
-| `tachyon-core-x86_64-v0.6.2.tar.gz` | Статический `musl` (`+crt-static`) | Любые дистрибутивы Linux (включая старые glibc), минимальные контейнеры (`scratch`, `alpine`, `distroless`). |
-| `tachyon-core-aarch64-v0.6.2.tar.gz` | Статический `musl` (`+crt-static`) | ARM64-серверы (AWS Graviton, Oracle Ampere, Raspberry Pi 4/5, NanoPi). |
-| `tachyon-core-linux-amd64-v0.6.2.tar.gz` | Динамический `glibc` | Современные x86_64-дистрибутивы Linux (Debian 12+, Ubuntu 22.04+, RHEL 9+). |
+| `tachyon-core-x86_64-v0.7.7.tar.gz` | Статический `musl` (`+crt-static`) | Любые дистрибутивы Linux (включая старые glibc), минимальные контейнеры (`scratch`, `alpine`, `distroless`). |
+| `tachyon-core-aarch64-v0.7.7.tar.gz` | Статический `musl` (`+crt-static`) | ARM64-серверы (AWS Graviton, Oracle Ampere, Raspberry Pi 4/5, NanoPi). |
+| `tachyon-core-linux-amd64-v0.7.7.tar.gz` | Динамический `glibc` | Современные x86_64-дистрибутивы Linux (Debian 12+, Ubuntu 22.04+, RHEL 9+). |
 
 Установка бинарника и каталогов конфигурации:
 
 ```bash
-tar -xzf tachyon-core-x86_64-v0.6.2.tar.gz
-sudo install -m 0755 tachyon-core-x86_64-v0.6.2 /usr/local/bin/tachyon-core
+tar -xzf tachyon-core-x86_64-v0.7.7.tar.gz
+sudo install -m 0755 tachyon-core-x86_64-v0.7.7 /usr/local/bin/tachyon-core
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin tachyon
 sudo mkdir -p /etc/tachyon-core /var/lib/tachyon-core /var/log/tachyon-core
 sudo chown -R tachyon:tachyon /var/lib/tachyon-core /var/log/tachyon-core
@@ -40,8 +40,8 @@ Group=tachyon
 WorkingDirectory=/var/lib/tachyon-core
 
 # Предварительная проверка конфигурации до запуска
-ExecStartPre=/usr/local/bin/tachyon-core check -c /etc/tachyon-core/config.json -D /var/lib/tachyon-core
-ExecStart=/usr/local/bin/tachyon-core run -c /etc/tachyon-core/config.json -D /var/lib/tachyon-core
+ExecStartPre=/usr/local/bin/tachyon-core check -c /etc/tachyon-core/config.yaml -D /var/lib/tachyon-core
+ExecStart=/usr/local/bin/tachyon-core run -c /etc/tachyon-core/config.yaml -D /var/lib/tachyon-core
 ExecReload=/bin/kill -HUP $MAINPID
 
 # Минимально необходимые привилегии для портов <1024, TUN, TProxy и SO_MARK
@@ -78,9 +78,9 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now tachyon-core
 
 # Безопасное обновление конфигурации без простоя:
-sudo tachyon-core check -c /etc/tachyon-core/config.json
-sudo tachyon-core reload-preview --current /etc/tachyon-core/config.json /etc/tachyon-core/config.new.json
-sudo mv /etc/tachyon-core/config.new.json /etc/tachyon-core/config.json
+sudo tachyon-core check -c /etc/tachyon-core/config.yaml
+sudo tachyon-core reload-preview --current /etc/tachyon-core/config.yaml /etc/tachyon-core/config.new.yaml
+sudo mv /etc/tachyon-core/config.new.yaml /etc/tachyon-core/config.yaml
 sudo systemctl reload tachyon-core
 
 # Просмотр логов (если log.output не переопределён на файл)
@@ -106,7 +106,7 @@ RUN chmod 0755 /usr/local/bin/tachyon-core
 
 WORKDIR /var/lib/tachyon-core
 ENTRYPOINT ["/usr/local/bin/tachyon-core"]
-CMD ["run", "-c", "/etc/tachyon-core/config.json", "-D", "/var/lib/tachyon-core"]
+CMD ["run", "-c", "/etc/tachyon-core/config.yaml", "-D", "/var/lib/tachyon-core"]
 ```
 
 ### Вариант 1: Серверный узел (прокси-инбаунды, без TUN)
@@ -114,7 +114,7 @@ CMD ["run", "-c", "/etc/tachyon-core/config.json", "-D", "/var/lib/tachyon-core"
 ```yaml
 services:
   tachyon-core:
-    image: tachyon-core:0.6.2
+    image: tachyon-core:0.7.7
     container_name: tachyon-core
     restart: unless-stopped
     ports:
@@ -122,7 +122,7 @@ services:
       - "443:443/udp"
       - "127.0.0.1:9090:9090/tcp"
     volumes:
-      - ./config.json:/etc/tachyon-core/config.json:ro
+      - ./config.yaml:/etc/tachyon-core/config.yaml:ro
       - ./certs:/etc/tachyon-core/certs:ro
       - tachyon_state:/var/lib/tachyon-core
     cap_drop:
@@ -154,7 +154,7 @@ volumes:
 ```yaml
 services:
   tachyon-gateway:
-    image: tachyon-core:0.6.2
+    image: tachyon-core:0.7.7
     container_name: tachyon-gateway
     restart: unless-stopped
     network_mode: host
@@ -165,7 +165,7 @@ services:
       - NET_RAW
       - NET_BIND_SERVICE
     volumes:
-      - ./config.json:/etc/tachyon-core/config.json:ro
+      - ./config.yaml:/etc/tachyon-core/config.yaml:ro
       - tachyon_state:/var/lib/tachyon-core
     ulimits:
       nofile:
@@ -181,9 +181,11 @@ volumes:
 Горячая перезагрузка в контейнере без перезапуска:
 
 ```bash
-docker exec tachyon-core tachyon-core check -c /etc/tachyon-core/config.json
+docker exec tachyon-core tachyon-core check -c /etc/tachyon-core/config.yaml
 docker kill --signal=HUP tachyon-core
 ```
+
+> Вместо `config.yaml` в формате `tachyon/v1` движок также напрямую принимает профили Clash/Mihomo YAML и Legacy JSON (`config.json`), а также поддерживает наложение дополнительных фрагментов через `--overlay <path>` (например, для выноса секретов или локальных портов отдельно от основного манифеста).
 
 ### Локальная сборка статического бинарника через `core.Dockerfile`
 
@@ -242,8 +244,8 @@ sudo sysctl --system
 
 ### Серверный узел (мультипротокольный вход)
 
-- Выберите инбаунды под задачу (см. [Пример мультипротокольного сервера](../06-examples/04-server-multiplex.json)).
-- Привязывайте `experimental.clash_api.external_controller` строго к `127.0.0.1:9090` (или к внутреннему WireGuard/Tailscale IP) и всегда задавайте длинный `secret`.
+- Выберите инбаунды под задачу (см. [Пример мультипротокольного сервера](../06-examples/04-server-multiplex.yaml)).
+- Привязывайте `api.listen` (`experimental.clash_api.external_controller` в Legacy JSON) строго к `127.0.0.1:9090` (или к внутреннему WireGuard/Tailscale IP) и всегда задавайте длинный `secret`.
 - Для мониторинга настройте сбор Prometheus с `GET /metrics` и проверку жизнеспособности с `GET /tachyon/health`.
 - Для учёта клиентского трафика и отключения пользователей используйте `GET /tachyon/stats?reset=1` и `POST /tachyon/kick`.
 - При обновлении списка `users` у инбаундов `vless`, `trojan`, `vmess`, `hysteria2`, `tuic`, `anytls` перезагрузка через `SIGHUP` или `PUT /configs` выполняется `in_place` без разрыва существующих клиентских сессий.

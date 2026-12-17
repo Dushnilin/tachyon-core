@@ -1,0 +1,134 @@
+schema: tachyon/v1
+
+log:
+  disabled: false
+  level: info
+  output: /tmp/tachyon-core/tachyon-core.log
+  timestamp: true
+
+api:
+  listen: 127.0.0.1:9090
+  secret: tachyon-example-token
+  default_mode: rule
+
+state:
+  enabled: true
+  path: /tmp/tachyon-core/cache.db
+  persist: [fakeip, rdrc, selectors]
+
+profiles:
+  tls:
+    reality-chrome:
+      sni: www.microsoft.com
+      fingerprint: chrome
+      reality:
+        public_key: dGVzdC1yZWFsaXR5LXB1YmxpYy1rZXktMzItYnl0ZXM
+        short_id: 0123456789abcdef
+  dial:
+    router:
+      connect_timeout: 5s
+      domain_resolver: dns-local
+
+sources:
+  - id: provider-sub
+    url: https://example.com/subscription.txt
+    refresh: 12h
+    include:
+      - EU
+      - US
+    exclude:
+      - Traffic
+      - Expire
+    group: true
+
+listeners:
+  - id: tproxy-in
+    type: tproxy
+    listen: "[::]:7893"
+    network: tcp,udp
+    udp_timeout: 5m
+    sniff: true
+
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:2080
+    sniff: true
+
+upstreams:
+  - id: direct
+    type: direct
+    dial: router
+
+  - id: block
+    type: block
+
+  - id: edge-main
+    type: vless
+    server: edge.example.com:443
+    uuid: 00000000-0000-4000-8000-000000000001
+    flow: vision
+    tls:
+      use: reality-chrome
+    dial: router
+
+  - id: edge-adaptive
+    type: desync
+    preset: adaptive
+    auto_tune: true
+    quic_desync: true
+    dial: router
+
+  - id: auto-edge
+    type: auto
+    members:
+      - edge-main
+      - edge-adaptive
+    probe:
+      url: https://cp.cloudflare.com/generate_204
+      interval: 3m
+      tolerance: 50
+
+  - id: egress
+    type: select
+    members:
+      - auto-edge
+      - edge-main
+      - edge-adaptive
+      - direct
+    default: auto-edge
+
+dns:
+  servers:
+    - id: dns-local
+      url: local
+    - id: dns-doh
+      url: https://1.1.1.1/dns-query
+      via: direct
+  fakeip:
+    enabled: true
+    id: dns-fakeip
+    cidr4: 198.18.0.0/15
+  default: dns-doh
+  strategy: prefer_ipv4
+  rules:
+    - "suffix:lan,local -> dns-local"
+
+routing:
+  default: egress
+  default_resolver: dns-local
+  default_mark: 255
+  auto_detect_interface: true
+  rulesets:
+    tunnel-domains: trs://geosite-geolocation-!cn
+  rules:
+    - "protocol:dns -> hijack-dns"
+    - "ip_private -> direct"
+    - when:
+        src_cidr: ["192.168.1.50/32"]
+        port: [80, 443]
+      to: edge-adaptive
+    - "ruleset:tunnel-domains -> egress"
+
+x-notes:
+  description: Control-plane metadata ignored during Data Plane digest & hot-reload checks.
+  environment: openwrt-router

@@ -1,0 +1,155 @@
+schema: tachyon/v1
+
+log:
+  level: info
+  timestamp: true
+
+profiles:
+  dial:
+    local-dns:
+      domain_resolver: dns-local
+  tls:
+    reality-base:
+      sni: www.example.com
+      reality:
+        public_key: 9jr066Au19oq2J4Ve6OBxG5GdSoMQ7AZEaiwMbMQMmk
+        short_id: a1b2c3d4
+
+listeners:
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:1080
+
+upstreams:
+  - id: hop-entry
+    type: vless
+    server: entry.example.com:443
+    uuid: 0e6a87bc-d521-423b-bba6-cec333a85935
+    flow: vision
+    dial: local-dns
+    tls:
+      use: reality-base
+      fingerprint: chrome
+
+  - id: hop-detour-exit
+    type: shadowsocks
+    server: exit-a.example.com:8388
+    method: 2022-blake3-aes-128-gcm
+    password: "d1op/P5nu8O++mj2YqReVA=="
+    via: hop-entry
+
+  - id: hop-mid
+    type: anytls
+    server: mid.example.com:443
+    password: replace-with-anytls-password
+    dial: local-dns
+    tls:
+      sni: mid.example.com
+
+  - id: hop-final
+    type: trojan
+    server: exit-b.example.com:443
+    password: replace-with-trojan-password
+    dial: local-dns
+    tls:
+      sni: exit-b.example.com
+
+  - id: chain-3hop
+    type: chain
+    members:
+      - hop-entry
+      - hop-mid
+      - hop-final
+    idle_timeout: 5m
+
+  - id: node-eu-1
+    type: vless
+    server: eu1.example.com:443
+    uuid: 0e6a87bc-d521-423b-bba6-cec333a85935
+    flow: vision
+    dial: local-dns
+    tls:
+      use: reality-base
+      fingerprint: chrome
+
+  - id: node-eu-2
+    type: vless
+    server: eu2.example.com:443
+    uuid: cdf5ea2b-177e-4876-8e56-b6f8d0505ff5
+    flow: vision
+    dial: local-dns
+    tls:
+      use: reality-base
+      fingerprint: firefox
+
+  - id: node-us-backup
+    type: hysteria2
+    server: us1.example.com:8443
+    password: replace-with-hy2-password
+    up_mbps: 50
+    down_mbps: 200
+    dial: local-dns
+    tls:
+      sni: us1.example.com
+
+  - id: lb-sticky
+    type: auto
+    members:
+      - node-eu-1
+      - node-eu-2
+      - node-us-backup
+    probe:
+      url: https://www.gstatic.com/generate_204
+      interval: 3m
+      tolerance: 50
+    mode: sticky
+    balancer:
+      pool: 2
+      pool_tolerance: 80
+      sticky_hash:
+        - source_ip
+        - domain
+
+  - id: lb-priority-tiers
+    type: priority
+    members:
+      - node-eu-1
+      - node-eu-2
+      - node-us-backup
+    probe:
+      url: https://www.gstatic.com/generate_204
+      interval: 3m
+    balancer:
+      tiers:
+        - [node-eu-1, node-eu-2]
+        - [node-us-backup]
+
+  - id: egress-main
+    type: select
+    members:
+      - lb-sticky
+      - lb-priority-tiers
+      - chain-3hop
+      - hop-detour-exit
+      - direct
+    default: lb-sticky
+    auto_failover: true
+    interrupt_exist_connections: false
+
+  - id: direct
+    type: direct
+
+dns:
+  servers:
+    - id: dns-local
+      url: local
+  default: dns-local
+
+routing:
+  default_resolver: dns-local
+  rules:
+    - timeout: 300ms
+      to: sniff
+    - "ip_private -> direct"
+    - "suffix:.secure.example.org -> chain-3hop"
+  default: egress-main

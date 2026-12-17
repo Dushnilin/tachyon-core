@@ -116,7 +116,7 @@ stateDiagram-v2
 
 ### Чистый потоковый писатель `bbolt` (модуль `core-runtime`)
 
-Хранилище `experimental.cache_file` совместимо по бинарному формату с `go.etcd.io/bbolt` (версия 2, страницы 4 KiB, двойная мета-страница с контрольной суммой FNV-1a64). Запись выполняется потоково через 32 KiB `BufWriter` во временный файл `<target>.tmp.<pid>.<seq>` с последующим атомарным `rename` — без выделения полного образа базы в RAM и без риска повреждения файла при внезапном отключении питания.
+Хранилище состояния (`state` в `tachyon/v1` YAML, `experimental.cache_file` в Legacy JSON) совместимо по бинарному формату с `go.etcd.io/bbolt` (версия 2, страницы 4 KiB, двойная мета-страница с контрольной суммой FNV-1a64). Запись выполняется потоково через 32 KiB `BufWriter` во временный файл `<target>.tmp.<pid>.<seq>` с последующим атомарным `rename`: без выделения полного образа базы в RAM и без риска повреждения файла при внезапном отключении питания.
 
 ### Трёхуровневое разделение бакетов
 
@@ -173,7 +173,7 @@ flowchart TD
 - [Оглавление документации](../README.md)
 - [Архитектура ядра](./overview.md)
 - [Маршрутизация, сниффинг, FakeIP, DNS и наборы правил](./routing-and-dns.md)
-- [Секция `experimental` (`cache_file`, `clash_api`)](../02-config/experimental.md)
+- [Секции состояния и API (`state`, `api` / `experimental`)](../02-config/experimental.md)
 - [Эксплуатация, sizing и целевые платформы](../04-api-and-cli/operations-and-sizing.md)
 - [Интеграция с OpenWrt](../05-integration/openwrt.md)
 - [Мобильные платформы (iOS и Android)](../05-integration/mobile-ios-android.md)

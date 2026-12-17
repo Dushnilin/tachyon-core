@@ -1,28 +1,55 @@
 # Обзор схемы конфигурации `tachyon-core`
 
-Конфигурация `tachyon-core` (v0.6.2) задаётся в формате стандартного JSON (UTF-8, без комментариев и завершающих запятых). Схема совместима с форматом sing-box и проверяется командой `tachyon-core check -c config.json` до запуска ядра.
+> **Язык:** **Русский** · [English](../en/02-config/schema-overview.md)
 
-## Корневые секции конфигурации
+Начиная с `v0.7.2`, `tachyon-core` (`v0.7.7`) поддерживает три входных формата конфигурации:
+1. **Нативный YAML `tachyon/v1`** (`schema: tachyon/v1`, основной рекомендуемый формат, например `config.yaml` или `conf.d/*.yaml`): декларативный формат с профилями (`profiles`), компактным DSL правил, ссылками на секреты (`env://`, `file://`, `secret://`) и единым файлом для ядра и оболочек (см. [tachyon-v1-yaml.md](tachyon-v1-yaml.md)).
+2. **Legacy JSON** (UTF-8, без комментариев и завершающих запятых), совместимый со схемой `sing-box`.
+3. **Прямой запуск YAML-профилей Clash / Mihomo** (`proxies`, `proxy-groups`, `rules`, `mixed-port`/`tproxy-port` и др.) без предварительной конвертации.
 
-Корневой элемент должен быть JSON-объектом. Валидатор допускает строго фиксированный набор ключей верхнего уровня:
+Во всех форматах конфигурация перед запуском компилируется во внутреннее представление и проверяется командой `tachyon-core check -c config.yaml` (поддерживаются `--overlay <path>`, `-c -` для `stdin` и `-C <dir>` для объединения `.yaml`/`.yml`/`.json`).
+
+## Корневые секции `tachyon/v1` YAML
+
+В `tachyon/v1` корневой документ является YAML-отображением (или JSON-объектом с `"schema": "tachyon/v1"`). Секции Data Plane обрабатываются ядром:
 
 | Ключ | Тип | Назначение | Подробная документация |
 |---|---|---|---|
+| `schema` | `string` | Идентификатор схемы (строго `"tachyon/v1"`). | [tachyon-v1-yaml.md](tachyon-v1-yaml.md) |
 | `log` | `object` | Параметры журналирования (`disabled`, `level`, `output`, `timestamp`, `time`). | Раздел [Секция `log`](#секция-log) |
+| `api` | `object` | REST/WebSocket-контроллер (Clash API и `/tachyon/*`). | [experimental.md](experimental.md) |
+| `state` | `object` | Постоянное bbolt-хранилище кэша (`cache.db`). | [experimental.md](experimental.md) |
+| `profiles` | `object` | Переиспользуемые шаблоны (`tls`, `transport`, `mux`, `dial`, `desync`, `listener`). | [tachyon-v1-yaml.md](tachyon-v1-yaml.md#переиспользуемые-профили-profiles-и-use) |
+| `sources` | `array<object>` | Удалённые и локальные источники подписок. | [tachyon-v1-yaml.md](tachyon-v1-yaml.md#sources-подписки) |
+| `listeners` | `array<object>` | Входящие слушатели и перехватчики трафика (`id`, `listen`, `tun`, `tproxy`, `mixed` и др.). | [inbounds/README.md](inbounds/README.md) |
+| `upstreams` | `array<object>` | Единый список исходящих прокси, групп балансировки (`select`, `auto`), цепочек и туннельных эндпоинтов (`awg`/`wireguard`, `tailscale`, `openvpn-client`, `openconnect`). | [outbounds/README.md](outbounds/README.md), [endpoints.md](endpoints.md) |
 | `dns` | `object` | Настройка DNS-серверов, правил разрешения имён, кэширования и FakeIP. | [dns.md](dns.md) |
-| `ntp` | `object` | Периодическая синхронизация времени по SNTP (RFC 5905). | Раздел [Секция `ntp`](#секция-ntp) |
-| `certificate` | `object` | Дополнительные корневые сертификаты CA для HTTPS-проверок (например, `urltest`). | Раздел [Секция `certificate`](#секция-certificate) |
-| `endpoints` | `array<object>` | Сетевые конечные точки туннельного уровня (`wireguard`, `tailscale`, `openvpn-client`, `openvpn-server`, `openconnect`). | [endpoints.md](endpoints.md) |
-| `inbounds` | `array<object>` | Входящие обработчики трафика (`tun`, `tproxy`, `redirect`, `mixed`, `socks`, `http`, `direct`, прокси- и туннельные серверы). | [inbounds/README.md](inbounds/README.md) |
-| `outbounds` | `array<object>` | Исходящие подключения и группы балансировки (`direct`, `block`, `selector`, `urltest`, прокси-протоколы и туннели). | [outbounds/README.md](outbounds/README.md) |
-| `route` | `object` | Таблица маршрутизации, наборы правил (`rule_set`), параметры по умолчанию и FullCone NAT. | [route-and-rulesets.md](route-and-rulesets.md) |
-| `services` | `array<object>` | Зарезервированный ключ верхнего уровня для совместимости схемы (в v0.6.2 принимается валидатором, отдельная подсистема сервисов не запускается). | Раздел [Секция `services`](#секция-services) |
-| `experimental` | `object` | Файл кэша (`cache_file`) и REST-контроллер (`clash_api`). | [experimental.md](experimental.md) |
-| `http_clients` | `array<object>` | Именованный реестр HTTP-клиентов для загрузок (удалённые `rule_set` и служебные запросы). | Раздел [Секция `http_clients`](#секция-http_clients) |
-| `network_namespaces` | `array<object>` | Сетевые пространства имён Linux (`default`, `unshare`), на которые ссылается `netns`. | Раздел [Секция `network_namespaces`](#секция-network_namespaces) |
-| `lx` | `object` | Расширенные параметры управления жизненным циклом туннелей и пакетами (`wg`, `masque`, `sniff_guard`, `mtu_align`). | Раздел [Секция `lx`](#секция-lx) |
+| `routing` | `object` | Наборы правил (`rulesets`), правила маршрутизации (`rules`, `default`, `default_resolver`) и FullCone NAT. | [route-and-rulesets.md](route-and-rulesets.md) |
+| `system` | `object` | Системные секции (`ntp`, `http_clients`). | Разделы [`system.ntp`](#секция-systemntp-ntp-в-legacy-json), [`system.http_clients`](#секция-systemhttp_clients-http_clients-в-legacy-json) |
 
-Дополнительно на этапе предварительного разворачивания (до основной валидации схемы) поддерживаются корневые ключи `subscriptions` и `outbound_providers` (массивы описаний подписок): их узлы и группы автоматически раскрываются в секцию `outbounds`, после чего сами ключи удаляются из результирующего документа.
+Ключи Control Plane (`meta`, `router`, `devices`, `policies`, `panel`, `telegram`, `desktop` и любые пользовательские ключи с префиксом `x-`) сохраняются в файле YAML, но не влияют на Data Plane и на возможность горячей перезагрузки `in-place`.
+
+## Совместимость с Legacy JSON
+
+Классическая конфигурация в стиле `sing-box` (`config.json`) также полностью поддерживается без конвертации. Для корневого JSON-объекта валидатор допускает фиксированный набор ключей:
+
+| Ключ Legacy JSON | Тип | Назначение | Эквивалент в `tachyon/v1` / документация |
+|---|---|---|---|
+| `log` | `object` | Параметры журналирования (`disabled`, `level`, `output`, `timestamp`, `time`). | `log` |
+| `dns` | `object` | Настройка DNS-серверов, правил, кэша и FakeIP. | `dns` ([dns.md](dns.md)) |
+| `ntp` | `object` | Периодическая синхронизация времени по SNTP (RFC 5905). | `system.ntp` |
+| `certificate` | `object` | Дополнительные корневые сертификаты CA для HTTPS-проверок. | Только корень Legacy JSON |
+| `endpoints` | `array<object>` | Сетевые конечные точки туннельного уровня (`wireguard`, `tailscale`, `openvpn-client`, `openconnect`). | `upstreams` ([endpoints.md](endpoints.md)) |
+| `inbounds` | `array<object>` | Входящие обработчики трафика (`tun`, `tproxy`, `ebpf`, `mixed`, `socks`, `http`, прокси-серверы). | `listeners` ([inbounds/README.md](inbounds/README.md)) |
+| `outbounds` | `array<object>` | Исходящие подключения и группы балансировки (`direct`, `block`, `selector`, `urltest`, прокси). | `upstreams` ([outbounds/README.md](outbounds/README.md)) |
+| `route` | `object` | Таблица маршрутизации, наборы правил (`rule_set`), параметры по умолчанию и FullCone NAT. | `routing` ([route-and-rulesets.md](route-and-rulesets.md)) |
+| `services` | `array<object>` | Зарезервированный ключ схемы (в `v0.7.7` принимается валидатором, отдельная подсистема сервисов не запускается). | Только корень Legacy JSON |
+| `experimental` | `object` | Файл кэша (`cache_file`) и REST-контроллер (`clash_api`). | `state` и `api` ([experimental.md](experimental.md)) |
+| `http_clients` | `array<object>` | Именованный реестр HTTP-клиентов для загрузок (удалённые `rule_set` и служебные запросы). | `system.http_clients` |
+| `network_namespaces` | `array<object>` | Сетевые пространства имён Linux (`default`, `unshare`), на которые ссылается `netns`. | Только корень Legacy JSON |
+| `lx` | `object` | Расширенные параметры управления жизненным циклом туннелей и пакетами (`wg`, `masque`, `sniff_guard`, `mtu_align`). | Только корень Legacy JSON |
+
+Дополнительно на этапе предварительного разворачивания в Legacy JSON поддерживаются корневые ключи `subscriptions` и `outbound_providers` (в `tachyon/v1` им соответствует `sources`): их узлы и группы автоматически раскрываются в исходящие подключения.
 
 ## Политика строгой валидации
 
@@ -76,7 +103,7 @@
 ### Размеры памяти (`MemoryBytes`) и полосы (`NetworkBytes`)
 
 - **`MemoryBytes`** (например, `stream_receive_window`, `connection_receive_window`): неотрицательное целое число байт либо строка `<цифры><единица>` (регистронезависимо): `b`, `k`, `kb`, `mb`, `gb`, `tb`.
-- **`experimental.cache_file.buffer_size`**: неотрицательное целое число байт или строка с числом (допускается десятичная точка) и единицей (регистронезависимо): `b`, `k`, `kb`, `m`, `mb`, `g`, `gb`.
+- **`state.buffer_size`** (`experimental.cache_file.buffer_size` в Legacy JSON): неотрицательное целое число байт или строка с числом (допускается десятичная точка) и единицей (регистронезависимо): `b`, `k`, `kb`, `m`, `mb`, `g`, `gb`.
 - **`NetworkBytes`** (например, скорость канала в QUIC-протоколах): целое число байт/с либо строка `<цифры><единица>` (**с учётом регистра**): `Bps`, `Kbps`, `KBps`, `Mbps`, `MBps`, `Gbps`, `GBps`, `Tbps`, `TBps`, `Pbps`, `PBps`, `Ebps`, `EBps`.
 
 ### `Listable<T>`
@@ -110,60 +137,55 @@
 | `timestamp` | `bool` | `false` | Добавляет локальную метку времени формата `YYYY-MM-DD HH:MM:SS ` в начало каждой строки. |
 | `time` | `any` | — | Принимается валидатором для совместимости схемы; для включения меток времени следует использовать `timestamp`. |
 
-### Пример `log`
+### Пример `log` (`tachyon/v1` YAML)
 
-```json
-{
-  "log": {
-    "disabled": false,
-    "level": "info",
-    "output": "/tmp/tachyon-core/tachyon-core.log",
-    "timestamp": true
-  }
-}
+```yaml
+log:
+  disabled: false
+  level: info
+  output: /tmp/tachyon-core/tachyon-core.log
+  timestamp: true
 ```
 
 ---
 
-## Секция `ntp`
+## Секция `system.ntp` (`ntp` в Legacy JSON)
 
-Встроенный SNTP-клиент (RFC 5905, 48-байтный UDP-запрос). При включении выполняет немедленную синхронизацию при старте, а затем повторяет её с заданным интервалом. Вычисленное смещение передаётся в подсистему проверки срока действия TLS-сертификатов (полезно для маршрутизаторов без батарейных часов RTC).
+Встроенный SNTP-клиент (RFC 5905, 48-байтный UDP-запрос). В `tachyon/v1` YAML размещается внутри корневой секции `system:` (`system.ntp`), а в Legacy JSON на верхнем уровне как `ntp`. При включении выполняет немедленную синхронизацию при старте, а затем повторяет её с заданным интервалом. Вычисленное смещение передаётся в подсистему проверки срока действия TLS-сертификатов (полезно для маршрутизаторов без батарейных часов RTC).
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
 | `enabled` | `bool` | `false` | Включает службу синхронизации времени. При `false` секция не активируется. |
-| `server` | `string` | — | Адрес или доменное имя NTP-сервера (обязательно при `enabled: true`). |
+| `server` | `string` | - | Адрес или доменное имя NTP-сервера (обязательно при `enabled: true`). |
 | `server_port` | `uint16` | `123` | UDP-порт NTP-сервера. |
 | `interval` | `Duration` | `"30m"` | Интервал периодического опроса. Нулевое значение заменяется на `30m`. Таймаут одного SNTP-запроса фиксирован (5 секунд). |
 | `write_to_system` | `bool` | `false` | Пытается применить смещение к системным часам (`CLOCK_REALTIME`, требует `CAP_SYS_TIME` на Unix; не поддерживается на Windows и iOS). При ошибке или `false` смещение используется только внутри TLS-стека `tachyon-core`. |
-| *(поля dialer)* | — | — | Схема валидации принимает все поля объекта [dialer](common-objects.md#объект-dialer-параметры-исходящего-подключения) (`detour`, `bind_interface`, `inet4_bind_address`, `inet6_bind_address`, `bind_address_no_port`, `protect_path`, `routing_mark`, `reuse_addr`, `netns`, `connect_timeout`, `tcp_fast_open`, `tcp_multi_path`, `disable_tcp_keep_alive`, `tcp_keep_alive`, `tcp_keep_alive_interval`, `udp_fragment`, `domain_resolver`, `network_strategy`, `network_type`, `fallback_network_type`, `fallback_delay`, `domain_strategy`, `tcp_profile`, `ip_ttl`, `tcp_mss`, `tcp_rcvbuf`, `preconnect`, `warm_pool`, `fragment`, `tcp_fragment`, `finalmask`). |
+| *(поля dialer)* | - | - | Схема валидации принимает все поля объекта [dialer](common-objects.md#объект-dialer-параметры-исходящего-подключения) (`detour`, `bind_interface`, `inet4_bind_address`, `inet6_bind_address`, `bind_address_no_port`, `protect_path`, `routing_mark`, `reuse_addr`, `netns`, `connect_timeout`, `tcp_fast_open`, `tcp_multi_path`, `disable_tcp_keep_alive`, `tcp_keep_alive`, `tcp_keep_alive_interval`, `udp_fragment`, `domain_resolver`, `network_strategy`, `network_type`, `fallback_network_type`, `fallback_delay`, `domain_strategy`, `tcp_profile`, `ip_ttl`, `tcp_mss`, `tcp_rcvbuf`, `preconnect`, `warm_pool`, `fragment`, `tcp_fragment`, `finalmask`). |
 
-### Пример `ntp`
+### Пример `system.ntp` (`tachyon/v1` YAML)
 
-```json
-{
-  "ntp": {
-    "enabled": true,
-    "server": "time.cloudflare.com",
-    "server_port": 123,
-    "interval": "30m",
-    "write_to_system": false
-  }
-}
+```yaml
+system:
+  ntp:
+    enabled: true
+    server: time.cloudflare.com
+    server_port: 123
+    interval: 30m
+    write_to_system: false
 ```
 
 ---
 
-## Секция `certificate`
+## Секция `certificate` (только Legacy JSON)
 
-Добавляет пользовательские корневые PEM-сертификаты к встроенному хранилищу доверенных центров сертификации Mozilla (используемому, например, при HTTPS-проверках `urltest`, чтобы проверки работали на OpenWrt без системного пакета `ca-certificates`).
+Добавляет пользовательские корневые PEM-сертификаты к встроенному хранилищу доверенных центров сертификации Mozilla (используемому, например, при HTTPS-проверках `urltest`, чтобы проверки работали на OpenWrt без системного пакета `ca-certificates`). В `tachyon/v1` не компилируется из `system` и задаётся только в корне Legacy JSON.
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
-| `certificate` | `Listable<string>` | — | Встроенный PEM-блок сертификата(ов) либо массив строк PEM (соединяются через `\n`). |
-| `certificate_path` | `Listable<string>` | — | Путь или массив путей к PEM-файлам с корневыми сертификатами. |
+| `certificate` | `Listable<string>` | - | Встроенный PEM-блок сертификата(ов) либо массив строк PEM (соединяются через `\n`). |
+| `certificate_path` | `Listable<string>` | - | Путь или массив путей к PEM-файлам с корневыми сертификатами. |
 
-### Пример `certificate`
+### Пример `certificate` (Legacy JSON)
 
 ```json
 {
@@ -177,63 +199,58 @@
 
 ---
 
-## Секция `http_clients`
+## Секция `system.http_clients` (`http_clients` в Legacy JSON)
 
-Массив именованных HTTP-клиентов. На теги из этой секции можно ссылаться в `route.default_http_client`, в поле `http_client` удалённых `rule_set` и в параметрах служебных клиентов.
+Список именованных HTTP-клиентов. В `tachyon/v1` YAML размещается внутри `system.http_clients`, в Legacy JSON на верхнем уровне как `http_clients`. На теги `tag` из этой секции можно ссылаться в `routing.default_http_client` (`route.default_http_client`), в поле `http_client` удалённых наборов правил и в параметрах служебных клиентов.
 
-Каждый элемент массива — JSON-объект со строгой проверкой полей в зависимости от версии HTTP (`version`):
+Каждый элемент списка представляет собой объект со строгой проверкой полей в зависимости от версии HTTP (`version`):
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
-| `tag` | `string` | *(обязательно)* | Уникальный непустой идентификатор HTTP-клиента. |
+| `tag` | `string` | *(обязательно)* | Уникальный непустой идентификатор HTTP-клиента (в `system.http_clients` также используется ключ `tag`). |
 | `engine` | `string` | `""` | Идентификатор движка HTTP-клиента (поле схемы совместимости). |
 | `version` | `int` | `0` (авто / HTTP/2) | Версия HTTP: `0` (по умолчанию), `1` (HTTP/1.1), `2` (HTTP/2), `3` (HTTP/3 / QUIC). Другие значения отклоняются с ошибкой `unknown HTTP version`. |
 | `disable_version_fallback` | `bool` | `false` | Запрещает автоматический откат версии протокола. |
 | `headers` | `object \| array` | `{}` | Дополнительные HTTP-заголовки: объект `{"Header": "Value"}` или массив `[{"key": "...", "value": "..."}]`. |
-| `tls` | `object` | — | Параметры клиентского TLS ([common-objects.md](common-objects.md#объект-tls-клиент)). |
-| `idle_timeout` | `Duration` | — | Таймаут простоя соединения (доступно при `version` `0`, `2`, `3`). |
-| `keep_alive_period` | `Duration` | — | Период отправки ping/keep-alive (доступно при `version` `0`, `2`, `3`). |
-| `stream_receive_window` | `MemoryBytes` | — | Размер окна приёма на поток (доступно при `version` `0`, `2`, `3`). |
-| `connection_receive_window` | `MemoryBytes` | — | Размер окна приёма на соединение (доступно при `version` `0`, `2`, `3`). |
-| `max_concurrent_streams` | `int` | — | Максимум одновременных потоков на соединение (доступно при `version` `0`, `2`, `3`). |
-| `initial_packet_size` | `int` | — | Начальный размер пакета QUIC (только при `version: 3`). |
+| `tls` | `object` | - | Параметры клиентского TLS ([common-objects.md](common-objects.md#объект-tls-клиент)). |
+| `idle_timeout` | `Duration` | - | Таймаут простоя соединения (доступно при `version` `0`, `2`, `3`). |
+| `keep_alive_period` | `Duration` | - | Период отправки ping/keep-alive (доступно при `version` `0`, `2`, `3`). |
+| `stream_receive_window` | `MemoryBytes` | - | Размер окна приёма на поток (доступно при `version` `0`, `2`, `3`). |
+| `connection_receive_window` | `MemoryBytes` | - | Размер окна приёма на соединение (доступно при `version` `0`, `2`, `3`). |
+| `max_concurrent_streams` | `int` | - | Максимум одновременных потоков на соединение (доступно при `version` `0`, `2`, `3`). |
+| `initial_packet_size` | `int` | - | Начальный размер пакета QUIC (только при `version: 3`). |
 | `disable_path_mtu_discovery` | `bool` | `false` | Отключение PMTUD для QUIC (только при `version: 3`). |
-| *(поля dialer)* | — | — | Все поля объекта [dialer](common-objects.md#объект-dialer-параметры-исходящего-подключения), включая `detour` для маршрутизации HTTP-загрузки через конкретный outbound. |
+| *(поля dialer)* | - | - | Все поля объекта [dialer](common-objects.md#объект-dialer-параметры-исходящего-подключения), включая `detour` для маршрутизации HTTP-загрузки через конкретный outbound. |
 
-Примечание о выполнении: встроенный клиент служебных загрузок (`rule_set`, UI Clash API) использует `detour`, `tls` и `headers`, выполняет HTTP/1.1 с поддержкой до 10 перенаправлений (запрещая понижение `https` -> `http`), таймаутом подключения 30 с, таймаутом ввода-вывода 60 с и ограничением тела ответа 64 MiB.
+Примечание о выполнении: встроенный клиент служебных загрузок (`rulesets`/`rule_set`, UI Clash API) использует `detour`, `tls` и `headers`, выполняет HTTP/1.1 с поддержкой до 10 перенаправлений (запрещая понижение `https` -> `http`), таймаутом подключения 30 с, таймаутом ввода-вывода 60 с и ограничением тела ответа 64 MiB.
 
-### Пример `http_clients`
+### Пример `system.http_clients` (`tachyon/v1` YAML)
 
-```json
-{
-  "http_clients": [
-    {
-      "tag": "proxy-fetch",
-      "version": 2,
-      "detour": "proxy-out",
-      "headers": {
-        "User-Agent": "tachyon-core/0.6.2"
-      },
-      "idle_timeout": "30s"
-    }
-  ]
-}
+```yaml
+system:
+  http_clients:
+    - tag: proxy-fetch
+      version: 2
+      detour: proxy-out
+      headers:
+        User-Agent: tachyon-core/0.7.7
+      idle_timeout: 30s
 ```
 
 ---
 
-## Секция `network_namespaces`
+## Секция `network_namespaces` (только Legacy JSON)
 
-Массив описаний сетевых пространств имён (Linux-only). При непустом списке на платформах, отличных от Linux, валидатор возвращает ошибку `network namespaces are only supported on Linux`. На тег `tag` затем ссылаются поля `netns` в `listen` и `dialer`.
+Массив описаний сетевых пространств имён (Linux-only). При непустом списке на платформах, отличных от Linux, валидатор возвращает ошибку `network namespaces are only supported on Linux`. В `tachyon/v1` не компилируется из `system` и задаётся только в корне Legacy JSON. На тег `tag` затем ссылаются поля `netns` в `listen` и `dialer`.
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
 | `tag` | `string` | *(обязательно)* | Непустой тег пространства имён. |
 | `type` | `string` | `"default"` | Режим: `""` / `"default"` (подключение к существующему netns по пути) или `"unshare"` (создание нового изолированного пространства имён). |
-| `path` | `string` | — | Путь к файлу сетевого пространства имён (например, `"/run/netns/wan2"`). Обязателен для `type: "default"`, запрещён для `type: "unshare"`. |
-| `pid_file` | `string` | — | Непустой путь к PID-файлу (допустим только для `type: "unshare"`, запрещён для `type: "default"`). |
+| `path` | `string` | - | Путь к файлу сетевого пространства имён (например, `"/run/netns/wan2"`). Обязателен для `type: "default"`, запрещён для `type: "unshare"`. |
+| `pid_file` | `string` | - | Непустой путь к PID-файлу (допустим только для `type: "unshare"`, запрещён для `type: "default"`). |
 
-### Пример `network_namespaces`
+### Пример `network_namespaces` (Legacy JSON)
 
 ```json
 {
@@ -249,15 +266,17 @@
 
 ---
 
-## Секция `services`
+## Секция `services` (только Legacy JSON)
 
-Ключ верхнего уровня `services` включён в список допустимых корневых ключей для совместимости с конфигурациями sing-box 1.12+. В версии `tachyon-core` v0.6.2 валидатор принимает наличие этой секции без ошибки, однако отдельная подсистема сервисов (таких как `resolved` / `derp` / `ssm-api` внутри `services`) во время выполнения не запускается.
+Ключ верхнего уровня `services` включён в список допустимых корневых ключей Legacy JSON для совместимости со схемами sing-box 1.12+. В версии `tachyon-core` `v0.7.7` валидатор принимает наличие этой секции без ошибки, однако отдельная подсистема сервисов (таких как `resolved` / `derp` / `ssm-api` внутри `services`) во время выполнения не запускается.
+
+Также устаревшие профили Hysteria v1 (`"type": "hysteria"`) отклоняются при `tachyon-core check` с диагностическим сообщением; используйте `type: hysteria2`.
 
 ---
 
-## Секция `lx`
+## Секция `lx` (только Legacy JSON)
 
-Расширенная секция управления поведением туннелей, выравниванием MTU и адаптивной фрагментацией начальных пакетов. Все подразделы опциональны.
+Расширенная корневая секция Legacy JSON для управления поведением туннелей, выравниванием MTU и адаптивной фрагментацией начальных пакетов. В `tachyon/v1` YAML эти параметры настраиваются напрямую через соответствующие поля в `upstreams` и `profiles.desync`. Все подразделы опциональны.
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
@@ -303,7 +322,7 @@
 
 Принимает `bool`, строку режима (`"clamp"`, `"fill"`, `"off"`) или объект `{ "mode": "clamp" | "fill" | "off", "except": Listable<string> }`. Автоматически вычисляет и подстраивает MTU для цепочек туннелей (например, WireGuard поверх другого туннеля), исключая теги из `except`.
 
-### Пример `lx`
+### Пример `lx` (Legacy JSON)
 
 ```json
 {
@@ -323,30 +342,24 @@
 
 ---
 
-## Минимальная валидная конфигурация
+## Минимальная валидная конфигурация (`tachyon/v1` YAML)
 
-```json
-{
-  "log": {
-    "level": "warn",
-    "timestamp": true
-  },
-  "inbounds": [
-    {
-      "type": "mixed",
-      "tag": "mixed-in",
-      "listen": "127.0.0.1",
-      "listen_port": 1080
-    }
-  ],
-  "outbounds": [
-    {
-      "type": "direct",
-      "tag": "direct"
-    }
-  ],
-  "route": {
-    "final": "direct"
-  }
-}
+```yaml
+schema: tachyon/v1
+
+log:
+  level: warn
+  timestamp: true
+
+listeners:
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:1080
+
+upstreams:
+  - id: direct
+    type: direct
+
+routing:
+  default: direct
 ```

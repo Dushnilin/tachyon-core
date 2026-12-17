@@ -1,25 +1,32 @@
-# Входящие подключения (`inbounds`)
+# Входящие подключения (`listeners` / `inbounds`)
 
-Секция `inbounds` в корне конфигурации `tachyon-core` (v0.6.2) задаёт массив входящих обработчиков, принимающих клиентский трафик (системные интерфейсы, прозрачный перехват, локальные прокси и серверные туннели) и передающих его в конвейер маршрутизации.
+В нативном формате [`tachyon/v1` YAML](../tachyon-v1-yaml.md) (`tachyon-core` `v0.7.7`) входящие обработчики (системные интерфейсы, прозрачный перехват, локальные прокси и серверные туннели) описываются в корневом списке `listeners:` с уникальным идентификатором `id:` (в Legacy JSON этому соответствуют массив `inbounds` и поле `tag:`).
 
-## Общая структура объекта `inbound`
+## Общая структура элемента `listeners` (`inbound`)
 
-Каждый элемент массива `inbounds` является JSON-объектом со следующими базовыми полями:
+Каждый элемент списка `listeners` (или массива `inbounds` в Legacy JSON) задаёт обработчик со следующими базовыми полями:
 
 | Поле | Тип | По умолчанию | Описание |
 |---|---|---|---|
 | `type` | `string` | обязательное | Тип входящего обработчика (одно из 28 значений в таблице ниже). |
-| `tag` | `string` | `""` | Уникальный идентификатор обработчика для правил маршрутизации (`route.rules[].inbound`), логов и статистики. Дубликаты непустых тегов отклоняются при проверке конфигурации. |
+| `id` (`tag`) | `string` | `""` | Уникальный идентификатор обработчика для правил маршрутизации (`routing.rules` / `route.rules[].inbound`), логов и статистики. В `tachyon/v1` `id` автоматически преобразуется в `tag`. Дубликаты непустых идентификаторов отклоняются при проверке конфигурации. |
 
-Все сетевые инбаунды (кроме `tun` и `cloudflared`) наследуют общие поля прослушивания (`listen`, `listen_port`, `ipv6_only`, `bind_interface`, `routing_mark`, `reuse_addr`, `netns`, `tcp_fast_open`, `tcp_multi_path`, `disable_tcp_keep_alive`, `tcp_keep_alive`, `tcp_keep_alive_interval`, `udp_fragment`, `udp_timeout`, `detour`, `proxy_protocol`, `proxy_protocol_accept_no_header`, `fullcone`, `udp_nat_mode`, `udp_fullcone_max_bindings`, `filter`, `ips_excluded`, `domains_excluded`). Полная спецификация общих объектов приведена в [common-objects.md](../common-objects.md).
+Все сетевые слушатели (кроме `tun` и `cloudflared`) наследуют общие поля прослушивания (`listen`, `listen_port`, `ipv6_only`, `bind_interface`, `routing_mark`, `reuse_addr`, `netns`, `tcp_fast_open`, `tcp_multi_path`, `disable_tcp_keep_alive`, `tcp_keep_alive`, `tcp_keep_alive_interval`, `udp_fragment`, `udp_timeout`, `detour`, `proxy_protocol`, `proxy_protocol_accept_no_header`, `fullcone`, `udp_nat_mode`, `udp_fullcone_max_bindings`, `filter`, `ips_excluded`, `domains_excluded`). В `tachyon/v1` YAML также доступны шорткаты:
+- `listen: "addr:port"` (например, `"[::]:443"` или `127.0.0.1:1080`) или отдельное поле `port` - автоматически разделяются на `listen` и `listen_port`;
+- `sniff: true` - автоматически добавляет правило `{ inbound: "<id>", action: "sniff" }` в начало `routing.rules`;
+- `use: <profile>` - подключает шаблон из `profiles.listener`;
+- `tls` - по умолчанию выставляет `enabled: true`, поддерживает шорткаты `sni` (`server_name`), `cert` (`certificate_path`), `key` (`key_path`) и `use` (`profiles.tls`);
+- `transport.use` - подключает шаблон из `profiles.transport`.
 
-> **Примечание об удалённых устаревших полях.** Поля `sniff`, `sniff_override_destination`, `sniff_timeout`, `domain_strategy` и `udp_disable_domain_unmapping` на уровне `inbounds[]` удалены и отклоняются валидатором при любом ненулевом значении. Для определения протокола и разрешения доменных имён используйте действия `sniff` и `resolve` в правилах `route.rules`.
+Полная спецификация общих объектов приведена в [common-objects.md](../common-objects.md) и [tachyon-v1-yaml.md](../tachyon-v1-yaml.md).
 
-> **Поведение IPv6 dual-stack.** При прослушивании на неопределённом IPv6-адресе (`::`) сокеты TCP и UDP по умолчанию открываются в режиме dual-stack (`IPV6_V6ONLY = 0`), принимая одновременно IPv4 и IPv6. Установка `"ipv6_only": true` ограничивает приём только IPv6.
+> **Примечание об удалённых устаревших полях.** В Legacy JSON поля `sniff`, `sniff_override_destination`, `sniff_timeout`, `domain_strategy` и `udp_disable_domain_unmapping` на уровне `inbounds[]` удалены и отклоняются валидатором при любом ненулевом значении. Для определения протокола и разрешения доменных имён используйте действия `sniff` и `resolve` в правилах `routing.rules` (`route.rules`) либо шорткат `sniff: true` на элементе `listeners[]` в `tachyon/v1` YAML.
 
-## Сводная таблица всех типов инбаундов
+> **Поведение IPv6 dual-stack.** При прослушивании на неопределённом IPv6-адресе (`::`) сокеты TCP и UDP по умолчанию открываются в режиме dual-stack (`IPV6_V6ONLY = 0`), принимая одновременно IPv4 и IPv6. Установка `ipv6_only: true` ограничивает приём только IPv6.
 
-В `tachyon-core` v0.6.2 валидатор конфигурации распознаёт 28 типов инбаундов: 25 из них полностью работают в рантайме, а 3 (`hysteria`, `cloudflared`, `sudoku`) распознаются только схемой валидации.
+## Сводная таблица всех типов слушателей
+
+В `tachyon-core` `v0.7.7` валидатор конфигурации распознаёт 28 типов входящих обработчиков: 25 из них полностью работают в рантайме, а 3 (`hysteria`, `cloudflared`, `sudoku`) распознаются только схемой валидации.
 
 ### Системные и клиентские инбаунды
 
@@ -29,7 +36,7 @@
 |---|---|---|---|---|---|---|---|---|
 | `tun` | активен | да | да | нет | нет | нет | нет | Виртуальный L3-интерфейс (Linux `/dev/net/tun`, Windows Wintun, macOS `utun`, внешний `fd` для Android/iOS) на базе pure-Rust стека `smoltcp`. |
 | `tproxy` | активен | да | да | нет | нет | нет | нет | Прозрачный перехват Linux (`IP_TRANSPARENT` / `IP_RECVORIGDSTADDR`) для IPv4 и IPv6. |
-| `redirect` | активен | да | нет | нет | нет | нет | нет | Прозрачное перенаправление TCP на Linux (`SO_ORIGINAL_DST`, `iptables`/`nftables` REDIRECT). |
+| `ebpf` | активен | да | да | нет | нет | нет | нет | Linux TC `bpf_sk_assign` на LAN-интерфейсе с селективным обходом HWNAT и опцией `fallback_tproxy`. |
 | `direct` | активен | да | да | нет | нет | нет | нет | Прямой приём сырого TCP/UDP с опциональной подменой адреса и порта назначения. |
 | `mixed` | активен | да | да | TLS | нет | нет | нет | Комбинированный локальный прокси: SOCKS4/4a/5 (CONNECT + UDP ASSOCIATE) и HTTP/HTTPS на одном порту. |
 | `socks` | активен | да | да | нет | нет | нет | нет | Прокси SOCKS4/4a/5 (TCP CONNECT и SOCKS5 UDP ASSOCIATE). |
@@ -66,9 +73,9 @@
 | `openconnect` | активен | да | да (в режиме `ip`) | TLS | CSTP / SSL-VPN / ESP | нет | нет | Сервер OpenConnect с 6 диалектами (`anyconnect`, `gp`, `nc`, `pulse`, `f5`, `fortinet`), потоковым и IP-режимами. |
 | `trusttunnel` | активен | да | да (`_udp2`) | TLS (обязателен для QUIC) | HTTP/2, HTTP/3 (QUIC) | HTTP/2, HTTP/3 | да (v1/v2) | Сервер TrustTunnel (HTTP/2 и HTTP/3 CONNECT, UDP-мультиплексор `_udp2`, health-check `_check`). |
 | `wdtt` | активен | да (в L3) | да (в L3) | DTLS 1.2 + CID | UDP (RTP WRAP / SRTP) | многопутевые legs | нет | Нативный UDP-сервер WDTT / qWDTT / CSQTT (режимы `wg`, `raw`, `csqtt`, `csqtt_v1`, `all`). |
-| `hysteria` | только схема | — | — | TLS (обязателен) | QUIC | — | — | Схема Hysteria v1 принимается `check`, но не реализована в рантайме (используйте `hysteria2`). |
-| `cloudflared` | не включён в сборку | — | — | — | — | — | — | Схема проверяется, но отклоняется при `check` (поддержка не включена в сборку). |
-| `sudoku` | только схема | — | — | — | — | — | — | Присутствует в списке известных типов валидатора, но серверная часть не реализована. |
+| `hysteria` | только схема | - | - | TLS (обязателен) | QUIC | - | - | Схема Hysteria v1 принимается `check`, но не реализована в рантайме (используйте `hysteria2`). |
+| `cloudflared` | не включён в сборку | - | - | - | - | - | - | Схема проверяется, но отклоняется при `check` (поддержка не включена в сборку). |
+| `sudoku` | только схема | - | - | - | - | - | - | Присутствует в списке известных типов валидатора, но серверная часть не реализована. |
 
 ## Серверные транспорты, мультиплексирование и UoT
 
@@ -87,7 +94,7 @@
 ### Мультиплексирование (`multiplex`)
 
 - `h2mux` (`sp.mux.sing-box.arpa:444` или команда `0x7f`) поддерживается на серверных инбаундах `vless`, `vmess`, `trojan` и `shadowsocks` (с опциональным padding версии 0 и 1).
-- Протоколы `smux` и `yamux` в секции `inbounds[].multiplex` отклоняются на этапе проверки конфигурации.
+- Протоколы `smux` и `yamux` в секции `listeners[].multiplex` (`inbounds[].multiplex`) отклоняются на этапе проверки конфигурации.
 - На `vless` дополнительно поддерживается серверная терминация Xray Mux.Cool / XUDP (команда `0x03`, включая сочетание с `xtls-rprx-vision`).
 
 ### UDP over TCP (`UoT`)
@@ -104,6 +111,6 @@
 ## Навигация по разделам
 
 - [Общие переиспользуемые объекты (`listen`, `tls`, `transport`, `multiplex`, `users`)](../common-objects.md)
-- [Системные и клиентские инбаунды (`tun`, `tproxy`, `redirect`, `direct`, `mixed`, `socks`, `http`)](system-and-transparent.md)
+- [Системные и клиентские инбаунды (`tun`, `tproxy`, `ebpf`, `direct`, `mixed`, `socks`, `http`)](system-and-transparent.md)
 - [Серверные прокси-инбаунды (`vless`, `vmess`, `trojan`, `shadowsocks`, `anytls`, `shadowtls`, `naive`, `snell`)](proxy-protocols.md)
 - [QUIC и туннельные инбаунды (`hysteria2`, `tuic`, `masque`, `mieru`, `tewfai`, `fptn`, `mtproto`, `openconnect`, `trusttunnel`, `wdtt`, `hysteria`, `cloudflared`, `sudoku`)](tunnel-and-quic.md)

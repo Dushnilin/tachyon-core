@@ -1,7 +1,7 @@
 # Встраивание `tachyon-core` как библиотеки (C ABI и Rust)
 
-`tachyon-core` (v0.6.2) можно встраивать непосредственно в процесс хост-приложения двумя способами:
-1. через стабильный **C ABI** (`include/tachyon_core.h`) — для C, C++, Swift, Objective-C, Go (`cgo`), C# (P/Invoke), Python (`ctypes`) и других языков;
+`tachyon-core` (v0.7.7) можно встраивать непосредственно в процесс хост-приложения двумя способами:
+1. через стабильный **C ABI** (`include/tachyon_core.h`): для C, C++, Swift, Objective-C, Go (`cgo`), C# (P/Invoke), Python (`ctypes`) и других языков;
 2. напрямую на **Rust** через публичный API крейтов `core-config` и `core-runtime`.
 
 ---
@@ -26,28 +26,37 @@ cargo rustc -p core-runtime --release --crate-type cdylib
 
 | Сигнатура C | Возвращаемое значение | Описание |
 |---|---|---|
-| `const char *tachyon_core_version(void)` | Статическая NUL-строка (например, `"0.6.2"`) | Возвращает версию движка. **Не передавать** в `tachyon_core_string_free`. |
+| `const char *tachyon_core_version(void)` | Статическая NUL-строка (например, `"0.7.7"`) | Возвращает версию движка. **Не передавать** в `tachyon_core_string_free`. |
 | `char *tachyon_core_last_error(void)` | Строка в куче или `NULL` | Возвращает копию последнего сообщения об ошибке или `NULL`, если ошибки не было. **Обязательно освобождать** через `tachyon_core_string_free`. |
-| `void tachyon_core_string_free(char *ptr)` | `void` | Освобождает строку, возвращённую `tachyon_core_last_error`. Безопасен для `NULL`. |
+| `void tachyon_core_string_free(char *ptr)` | `void` | Освобождает строку, возвращённую `tachyon_core_last_error`, `tachyon_core_fetch_subscription` или `tachyon_core_parse_subscription`. Безопасен для `NULL`. |
 | `int32_t tachyon_core_check(const char *config_json)` | `0` (валидно) или `-1` (ошибка) | Проверяет JSON-конфигурацию (включая разворачивание `subscription` и `fptn`) без запуска слушателей. |
-| `int32_t tachyon_core_start(const char *config_json, int32_t tun_fd)` | `0` (успех) или `-1` (ошибка) | Валидирует конфигурацию, внедряет `tun_fd` (если `>= 0`) в `tun`-инбаунды и запускает движок на встроенном Tokio-рантайме. |
+| `int32_t tachyon_core_start(const char *config_json, int32_t tun_fd)` | `0` (успех) или `-1` (ошибка) | Валидирует JSON-конфигурацию, внедряет `tun_fd` (если `>= 0`) в `tun`-инбаунды и запускает движок на встроенном Tokio-рантайме. |
 | `int32_t tachyon_core_reload(const char *config_json)` | `0` (успех) или `-1` (ошибка) | Обновляет конфигурацию запущенного экземпляра с сохранением исходного `tun_fd`. Использует `reload_in_place`, если слушатели не изменились, иначе выполняет чистый рестарт на том же рантайме. |
 | `int32_t tachyon_core_stop(void)` | `0` | Останавливает работающий экземпляр и завершает встроенный рантайм. Идемпотентен (повторный вызов на остановленном движке возвращает `0`). |
 | `int32_t tachyon_core_is_running(void)` | `1` (работает) или `0` (остановлен) | Проверяет наличие активной встроенной сессии. |
+| `char *tachyon_core_fetch_subscription(const char *url, const char *custom_ua, int32_t send_hwid, const char *custom_hwid, int32_t insecure)` | JSON-строка в куче (`{"ok":true,...}` / `{"ok":false,"error":"..."}`) или `NULL` | Загружает подписку по HTTP/HTTPS с опциональными заголовками HWID/User-Agent, расшифровывает (`happ://crypt*`, `incy://crypt1`, `v2raytun://crypt`) и разбирает профиль. **Освобождать** через `tachyon_core_string_free`. |
+| `char *tachyon_core_parse_subscription(const char *payload)` | JSON-строка в куче или `NULL` | Разбирает и расшифровывает уже загруженную подписку (Base64, списки URI, `happ://crypt*`, `incy://crypt1`, `v2raytun://crypt`, Clash YAML, Xray JSON, SIP008, `tachyon/v1`). **Освобождать** через `tachyon_core_string_free`. |
+| `int32_t tachyon_core_set_network_state(const char *json)` | `0` (успех) или `-1` (ошибка) | Обновляет снимок сетевых метаданных платформы (`network_type`, `is_expensive`, `is_constrained`, `wifi_ssid`, `wifi_bssid`, `interface_name`, `dns_servers`). |
+| `int32_t tachyon_core_set_uid_packages(const char *json)` | Число сопоставленных UID (`>= 0`) или `-1` | Обновляет карту соответствия UID именам пакетов для правил `package_name` и `package_name_regex`. |
+| `int32_t tachyon_core_apply_delta(const uint8_t *base, size_t base_len, const uint8_t *patch, size_t patch_len, uint8_t **out_ptr, size_t *out_len)` | `0` (успех) или `-1` (ошибка) | Применяет бинарный TDLT-патч `patch[..patch_len]` к буферу `base[..base_len]`, записывая результат в `*out_ptr` / `*out_len`. **Освобождать** `*out_ptr` через `tachyon_core_bytes_free`. |
+| `void tachyon_core_bytes_free(uint8_t *ptr, size_t len)` | `void` | Освобождает буфер байтов, выделенный функцией `tachyon_core_apply_delta`. |
+
+> **Формат входной конфигурации в C ABI:** `tachyon_core_check`, `tachyon_core_start` и `tachyon_core_reload` разбирают строку `config_json` через `serde_json::from_str`, то есть принимают скомпилированный или Legacy JSON. Для разбора подписок и профилей `tachyon/v1` YAML / Clash YAML в JSON со стороны C ABI используйте `tachyon_core_parse_subscription` (или `tachyon_core_fetch_subscription`). При встраивании на Rust функция `core_config::parse_and_check_warnings` напрямую компилирует `tachyon/v1` YAML, Clash/Mihomo YAML и Legacy JSON в IR-документ `Value`.
 
 ### Владение памятью, ошибки и потокобезопасность
 
-1. **Владение строками**:
-   - Входные указатели `config_json` должны указывать на валидную NUL-терминированную UTF-8 строку и заимствуются только на время вызова функции (после возврата вызывающая сторона может освободить буфер).
+1. **Владение строками и буферами**:
+   - Входные указатели `config_json`, `payload`, `url`, `json` должны указывать на валидную NUL-терминированную UTF-8 строку и заимствуются только на время вызова функции (после возврата вызывающая сторона может освободить буфер).
    - Указатель из `tachyon_core_version()` указывает на статическую память; попытка освободить его через `free()` или `tachyon_core_string_free()` приводит к неопределённому поведению.
-   - Указатель из `tachyon_core_last_error()` принадлежит вызывающей стороне и должен освобождаться строго через `tachyon_core_string_free()` (не через системный `free()`).
+   - Указатели из `tachyon_core_last_error()`, `tachyon_core_fetch_subscription()` и `tachyon_core_parse_subscription()` принадлежат вызывающей стороне и должны освобождаться строго через `tachyon_core_string_free()` (не через системный `free()`).
+   - Буфер `*out_ptr`, выделенный `tachyon_core_apply_delta()`, должен освобождаться строго через `tachyon_core_bytes_free(*out_ptr, *out_len)`.
 2. **Обработка ошибок**:
-   - Каждый вызов `tachyon_core_check`, `tachyon_core_start`, `tachyon_core_reload` и `tachyon_core_stop` очищает буфер последней ошибки в начале выполнения.
-   - При возврате `-1` текст причины считывается через `tachyon_core_last_error()`. Нулевые байты внутри сообщения (если бы они встретились) заменяются пробелами.
+   - Каждый вызов `tachyon_core_check`, `tachyon_core_start`, `tachyon_core_reload`, `tachyon_core_stop`, `tachyon_core_fetch_subscription`, `tachyon_core_parse_subscription`, `tachyon_core_set_network_state`, `tachyon_core_set_uid_packages` и `tachyon_core_apply_delta` очищает буфер последней ошибки в начале выполнения.
+   - При возврате `-1` (или `{"ok":false,...}`) текст причины считывается через `tachyon_core_last_error()`. Нулевые байты внутри сообщения (если бы они встретились) заменяются пробелами.
 3. **Один экземпляр на процесс и потокобезопасность**:
    - Внутри процесса существует ровно одна глобальная сессия (DNS-сервис, реестр соединений Clash и приёмник логов являются глобальными для процесса).
-   - Внутреннее состояние защищено мьютексами, однако буфер `LAST_ERROR` — один на процесс. Сериализуйте все управляющие вызовы (`check`, `start`, `reload`, `stop`, `last_error`) на выделенном потоке управления.
-   - `tachyon_core_start`, `tachyon_core_reload` и `tachyon_core_stop` являются **блокирующими** (запускают `block_on` на встроенном рантайме Tokio) — не вызывайте их из UI-потока.
+   - Внутреннее состояние защищено мьютексами, однако буфер `LAST_ERROR` один на процесс. Сериализуйте все управляющие вызовы (`check`, `start`, `reload`, `stop`, `last_error`) на выделенном потоке управления.
+   - `tachyon_core_start`, `tachyon_core_reload` и `tachyon_core_stop` являются **блокирующими** (запускают `block_on` на встроенном рантайме Tokio): не вызывайте их из UI-потока.
    - Если `tachyon_core_start` вызывается при уже работающей сессии, предыдущая сессия предварительно останавливается (с таймаутом рантайма 250 мс) перед запуском новой.
 
 ### Пример интеграции на C (C11)
@@ -128,22 +137,27 @@ tokio = { version = "1", features = ["rt-multi-thread", "signal"] }
 anyhow = "1"
 ```
 
-Фичи крейта `core-runtime`:
-- `full` (включена по умолчанию) — включает `clash-api` и полный набор протоколов `core-config/full`;
-- `clash-api` — встроенный HTTP/WebSocket контроллер Clash и `/tachyon/*`;
-- `legacy-openvpn-ciphers` — дополнительные устаревшие шифры OpenVPN (Blowfish, CAST5, DES, Camellia, ARIA, SM4, SEED, RIPEMD);
-- `allocstat` — диагностический счётчик аллокаций (только для профилирования).
+Фичи крейта `core-runtime` (и `core-cli`):
+- `full` (включена по умолчанию): включает `clash-api` и полный набор протоколов `core-config/full`;
+- `light`: облегчённая сборка с основными протоколами без редко используемых компонентов (применяется в пакетах `_light` для роутеров);
+- `client`: клиентский профиль без серверных инбаундов (оптимален для настольных и мобильных приложений);
+- `clash-api`: встроенный HTTP/WebSocket контроллер Clash и `/tachyon/*`;
+- `legacy-openvpn-ciphers`: дополнительные устаревшие шифры OpenVPN (Blowfish, CAST5, DES, Camellia, ARIA, SM4, SEED, RIPEMD);
+- `allocstat`: диагностический счётчик аллокаций (только для профилирования).
 
 ### Публичный API `core-config`
 
 | Функция | Сигнатура | Назначение |
 |---|---|---|
-| `check_str` | `pub fn check_str(raw: &str) -> Result<(), String>` | Полная валидация JSON-конфигурации (разворачивает `subscription` и `fptn`, возвращает `tachyon-core` сообщения об ошибках). |
-| `check_str_warnings` | `pub fn check_str_warnings(raw: &str) -> Result<Vec<String>, String>` | То же, но дополнительно возвращает список предупреждений об устаревших опциях. |
+| `parse_and_check_warnings` | `pub fn parse_and_check_warnings(raw: &str) -> Result<(Value, Vec<String>), String>` | Компилирует `tachyon/v1` YAML, Clash/Mihomo YAML или Legacy JSON, выполняет полную валидацию (включая `subscription` и `fptn`) и возвращает IR-документ `Value` вместе со списком предупреждений. |
+| `parse_and_check_warnings_with_mode` | `pub fn parse_and_check_warnings_with_mode(raw: &str, mode: ReloadMode) -> Result<(Value, Vec<String>), String>` | То же с явным режимом проверки `ReloadMode`. |
+| `parse_and_check_with_overlay` | `pub fn parse_and_check_with_overlay(raw: &str, overlay_raw: Option<&str>) -> Result<(Value, Vec<String>), String>` | То же с наложением дополнительного YAML/JSON-фрагмента перед компиляцией и валидацией. |
+| `check_str` | `pub fn check_str(raw: &str) -> Result<(), String>` | Полная валидация конфигурации (`tachyon/v1` YAML, Clash/Mihomo YAML или Legacy JSON). |
+| `check_str_warnings` | `pub fn check_str_warnings(raw: &str) -> Result<Vec<String>, String>` | То же, возвращая список предупреждений об устаревших опциях. |
 | `humanize_config_error` | `pub fn humanize_config_error(err: String) -> String` | Приводит диагностическое сообщение об ошибке схемы к единому читаемому формату. |
 | `import_profile_to_config` | `pub use subscription::import_profile_to_config` | Конвертация внешнего профиля/подписки в JSON-конфигурацию `tachyon-core`. |
-| `convert_clash_yaml_config` | `pub use subscription::convert_clash_yaml_config` | Конвертация конфигурации Clash YAML в JSON-схему `tachyon-core`. |
-| `convert_xray_json_config` | `pub use subscription::convert_xray_json_config` | Конвертация конфигурации Xray JSON в JSON-схему `tachyon-core`. |
+| `convert_clash_yaml_config` | `pub use subscription::convert_clash_yaml_config` | Конвертация конфигурации Clash YAML в IR-схему `tachyon-core`. |
+| `convert_xray_json_config` | `pub use subscription::convert_xray_json_config` | Конвертация конфигурации Xray JSON в IR-схему `tachyon-core`. |
 
 ### Публичный API `core-runtime`
 
@@ -152,9 +166,10 @@ anyhow = "1"
 | Элемент | Сигнатура | Назначение |
 |---|---|---|
 | `start` | `pub async fn start(root: &Value) -> anyhow::Result<BoxInstance>` | Запускает все подсистемы (логирование, `cache_file`, маршрутизатор, DNS, Clash API, эндпоинты, инбаунды). При ошибке на любом этапе откатывает уже поднятые задачи. |
-| `run` | `pub async fn run(config_path: &Path) -> anyhow::Result<()>` | Читает файл, запускает `BoxInstance` и блокируется до `SIGTERM` / `SIGINT`. |
+| `run` | `pub async fn run(config_path: &Path) -> anyhow::Result<()>` | Читает JSON-файл, запускает `BoxInstance` и блокируется до `SIGTERM` / `SIGINT`. |
 | `run_str` | `pub async fn run_str(raw: &str) -> anyhow::Result<()>` | То же из JSON-строки. |
-| `run_reloadable` | `pub async fn run_reloadable<F>(load: F) -> anyhow::Result<()>` | Запуск с полной поддержкой `SIGHUP` (горячая перезагрузка `in_place` или рестарт слушателей с автооткатом). |
+| `run_reloadable` | `pub async fn run_reloadable<F>(load: F) -> anyhow::Result<()>` | Запуск из JSON-загрузчика с полной поддержкой `SIGHUP` (горячая перезагрузка `in_place` или рестарт слушателей с автооткатом). |
+| `run_reloadable_with_initial` | `pub async fn run_reloadable_with_initial<F>(initial: Value, load: F) -> anyhow::Result<()>` | То же, стартуя с уже скомпилированного IR-документа `Value` (например, из `core_config::parse_and_check_warnings`) без повторного парсинга при холодном запуске. |
 | `can_reload_in_place` | `pub fn can_reload_in_place(old_root: &Value, new_root: &Value) -> bool` | Определяет, можно ли применить `new_root` без пересоздания слушателей. |
 | `reload_router_in_place` | `pub async fn reload_router_in_place(router: &Arc<Router>, new_root: &Value) -> anyhow::Result<()>` | Атомарно обновляет маршрутизатор, DNS и аутбаунды поверх разделяемого `Arc<Router>`. |
 | `config_digest` | `pub fn config_digest(root: &Value) -> String` | Вычисляет SHA-256 (64 hex-символа) от сериализованного JSON-документа. |
@@ -187,8 +202,6 @@ anyhow = "1"
 
 ```rust
 use std::time::Duration;
-use anyhow::Context;
-use serde_json::Value;
 
 fn build_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
     let hw = core_runtime::hardware::HardwareProfile::detect();
@@ -212,23 +225,29 @@ fn build_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
 }
 
 fn main() -> anyhow::Result<()> {
-    let raw_v1 = r#"{
-        "log": { "level": "info", "timestamp": true },
-        "inbounds": [
-            { "type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 2080 }
-        ],
-        "outbounds": [
-            { "type": "direct", "tag": "direct" }
-        ]
-    }"#;
+    let raw_v1 = r#"
+schema: tachyon/v1
 
-    // 1. Валидация конфигурации до старта
-    let warnings = core_config::check_str_warnings(raw_v1)
+log:
+  level: info
+  timestamp: true
+
+listeners:
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:2080
+
+upstreams:
+  - id: direct
+    type: direct
+"#;
+
+    // 1. Компиляция tachyon/v1 YAML в IR Value и валидация до старта
+    let (root_v1, warnings) = core_config::parse_and_check_warnings(raw_v1)
         .map_err(|e| anyhow::anyhow!("config check failed: {e}"))?;
     for w in warnings {
         eprintln!("[WARN] {w}");
     }
-    let root_v1: Value = serde_json::from_str(raw_v1).context("parse json")?;
 
     let rt = build_runtime()?;
     let run_res: anyhow::Result<()> = rt.block_on(async {
@@ -240,7 +259,7 @@ fn main() -> anyhow::Result<()> {
             }
         });
 
-        // 3. Запуск экземпляра
+        // 3. Запуск экземпляра по скомпилированному IR Value
         let mut instance = core_runtime::start(&root_v1).await?;
         println!("Started inbounds: {:?}", instance.inbound_addrs());
 
@@ -250,9 +269,9 @@ fn main() -> anyhow::Result<()> {
         println!("uptime={}s up={up} down={down} rss={rss}", core_runtime::telemetry::uptime_secs());
 
         // 5. Горячая перезагрузка конфигурации (пример)
-        let raw_v2 = raw_v1.replace("\"info\"", "\"warn\"");
-        core_config::check_str(&raw_v2).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let root_v2: Value = serde_json::from_str(&raw_v2)?;
+        let raw_v2 = raw_v1.replace("level: info", "level: warn");
+        let (root_v2, _) = core_config::parse_and_check_warnings(&raw_v2)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
 
         if core_runtime::can_reload_in_place(&root_v1, &root_v2) {
             instance.reload_in_place(&root_v2).await?;

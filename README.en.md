@@ -157,18 +157,18 @@ tachyon-core generate tls-keypair example.com -m 12               # self-signed 
 
 | Command | Purpose | Status |
 |:---|:---|:---:|
-| `check -c <path>` | Pre-start schema and semantic config validation (used by `watchdog.uc`) | Done |
+| `check -c <path>` | Pre-start schema and semantic validation for YAML/JSON configs (used by `watchdog.uc`) | Done |
 | `version` | Version output (automatically adapts format when invoked via a `sing-box` symlink) | Done |
-| `run -c <path>` | Start the routing service daemon | Done |
-| `format -c <path>` / `merge` | Format and merge JSON configuration files | Done |
-| `rule-set compile\|decompile\|upgrade` | Compile and decompile binary `.srs` (SRS v5) rule-sets and upgrade remote lists | Done |
-| `rule-set match\|format` | Test rule matching against target domains/IPs and format rule-set source files | Done |
-| `api` | Control and monitoring client for the Clash REST API | Done |
+| `run -c <path>` | Start the routing service daemon (`--overlay`, `-C`) | Done |
+| `reload-plan` / `reload-preview` | Check hot-reload eligibility (`in_place`) and inspect diff plan as JSON | Done |
+| `rule-set compile\|decompile` | Compile binary `.srs` (SRS v5) rule-sets and decompile back to source JSON | Done |
+| `rule-set match\|convert-adblock` | Test rule matching against target domains/IPs and convert AdBlock filter lists into binary `.trs` (`--split-tiers`) | Done |
+| `probe-tls` / `desync` / `inspect` | Probe TLS/REALITY handshakes, calibrate packet segmentation recipes, and audit network paths | Done |
+| `subscription` | Fetch, decrypt (`happ://`, `v2raytun://`, `incy://`), and benchmark proxy subscriptions | Done |
 | `generate reality-keypair` | Generate X25519 keypairs for REALITY | Done |
 | `generate wg-keypair` | Generate WireGuard and AmneziaWG keypairs | Done |
 | `generate tls-keypair <sni> [-m <months>]` | Generate self-signed ECDSA P-256 TLS certificates and keys in pure Rust | Done |
-| `generate uuid` / `generate rand` | Generate UUID v4 and cryptographically random sequences (`--hex` / `--base64`) | Done |
-| `tools synech` / `tools fptn-decode` | Generate `ECH ConfigList` blobs and decode FPTN access tokens | Done |
+| `fptn decode <token>` | Decode `fptn:` / `fptnb:` access tokens into JSON | Done |
 
 </details>
 

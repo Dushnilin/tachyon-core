@@ -1,6 +1,6 @@
 # Документация tachyon-core
 
-Полная техническая документация сетевого ядра `tachyon-core` (`v0.6.2`): архитектура, справочник схемы конфигурации JSON, спецификации протоколов и форматов, CLI и REST/WebSocket API, руководства по интеграции на всех целевых платформах и проверенные примеры конфигураций.
+Полная техническая документация сетевого ядра `tachyon-core` (`v0.7.7`): нативный формат конфигурации `tachyon/v1` YAML, классическая совместимая схема JSON, прямой запуск профилей Clash/Mihomo, архитектура, спецификации протоколов и форматов, CLI и REST/WebSocket API, руководства по интеграции на всех целевых платформах и проверенные примеры конфигураций.
 
 ## Карта документации
 
@@ -14,7 +14,8 @@
 
 ### 2. Конфигурация
 
-- [Обзор схемы конфигурации](02-config/schema-overview.md) — корневая структура JSON, `log`, `ntp`, `http_clients`, `network_namespaces`, слияние директорий (`-C`), требования валидации, устаревшие и удалённые поля.
+- [Нативный формат YAML (`tachyon/v1`) и профили Clash / Mihomo](02-config/tachyon-v1-yaml.md) - декларативный манифест `schema: tachyon/v1`, разделение Data Plane и Control Plane, ссылки на секреты (`env://`, `file://`, `secret://`), шаблоны `profiles`, компактный DSL маршрутизации и прямой запуск YAML-профилей Clash/Mihomo.
+- [Обзор схемы конфигурации](02-config/schema-overview.md) - корневая структура `tachyon/v1` YAML и классического JSON, `log`, `system` (`ntp`, `http_clients`), слияние директорий (`-C`) и `--overlay`, требования валидации, устаревшие и удалённые поля.
 - [Общие объекты](02-config/common-objects.md) — параметры `listen` и `dialer`, клиентский и серверный `tls` (uTLS, REALITY, ECH, провайдеры сертификатов), `transport`, `multiplex`, `udp_over_tcp`, `users`.
 - [DNS](02-config/dns.md) — типизированные DNS-серверы (`udp`, `tcp`, `tls`, `https`, `quic`, `h3`, `local`, `hosts`, `fakeip`, `dhcp`, `mdns`, `resolved`, `tailscale`, `openvpn`, `openconnect`, `group`), правила DNS и стратегии разрешения.
 - [Маршрутизация и наборы правил](02-config/route-and-rulesets.md) — поля секции `route`, матчеры и действия правил (`route`, `route-options`, `sniff`, `hijack-dns`, `resolve`, `reject`, `bypass`, `direct`), `time_window`, `rule_set` (`inline`, `local`, `remote`), `fullcone` и `smart_queue`.
@@ -24,7 +25,7 @@
 #### Входящие подключения (`inbounds`)
 
 - [Сводка по инбаундам](02-config/inbounds/README.md) — классификация, общие параметры прослушивания и выбор типа инбаунда.
-- [Системные и прозрачные инбаунды](02-config/inbounds/system-and-transparent.md) — `tun` (`smoltcp`, `auto_route`, `auto_redirect`), `tproxy`, `redirect`, `direct`, `mixed`, `socks`, `http`.
+- [Системные и прозрачные инбаунды](02-config/inbounds/system-and-transparent.md) - `tun` (`smoltcp`, `auto_route`), `tproxy`, `ebpf`, `direct`, `mixed`, `socks`, `http`.
 - [Серверные прокси-протоколы](02-config/inbounds/proxy-protocols.md) — `vless`, `vmess`, `trojan`, `shadowsocks` (AEAD и 2022), `anytls`, `shadowtls`, `naive`, `snell`.
 - [Туннельные и QUIC-инбаунды](02-config/inbounds/tunnel-and-quic.md) — `hysteria2`, `tuic`, `masque`, `mieru`, `fptn`, `tewfai`, `mtproto`, `trusttunnel`, `openconnect`, `wdtt`, `cloudflared`.
 
@@ -51,7 +52,7 @@
 
 ### 5. Интеграция с платформами
 
-- [OpenWrt](05-integration/openwrt.md) — установка `.ipk`/`.apk`, настройка `nftables` + `tproxy`/`tun`, `procd`, защита флеш-памяти и интеграция с LuCI.
+- [OpenWrt](05-integration/openwrt.md) - установка `.ipk`/`.apk` (включая сборки `_light`), автоопределение `config.yaml`/`config.json`, настройка `nftables` + `tproxy`/`tun`, `procd`, защита флеш-памяти и интеграция с LuCI.
 - [Linux-серверы и Docker](05-integration/linux-and-docker.md) — `systemd`, `CAP_NET_ADMIN`/`CAP_NET_BIND_SERVICE`, тюнинг `sysctl`, сетевые пространства имён (`netns`) и контейнеры.
 - [Настольные ОС (Windows и macOS)](05-integration/desktop-windows-macos.md) — запуск с `tun` и `mixed`, права администратора, настройка маршрутов и системного прокси.
 - [Мобильные платформы (iOS и Android)](05-integration/mobile-ios-android.md) — `TachyonCore.xcframework` (`NEPacketTunnelProvider`, лимит 50 MiB Jetsam) и Android JNI `libtachyon-*.so` (`VpnService`, `protect_path`, выравнивание страниц 16 KB).
@@ -60,13 +61,15 @@
 ### 6. Готовые примеры конфигураций
 
 - [Обзор примеров и проверка валидатором](06-examples/README.md)
-- [`01-openwrt-tproxy-router.json`](06-examples/01-openwrt-tproxy-router.json) — маршрутизатор OpenWrt (`tproxy`, DoH/FakeIP, `.trs`, VLESS REALITY PQ, резервный `desync`, `clash_api`, `cache_file`).
-- [`02-desktop-tun-client.json`](06-examples/02-desktop-tun-client.json) — настольный клиент (`tun` `smoltcp`, `mixed`, VLESS REALITY + XHTTP `xmux`, `urltest`, split routing).
-- [`03-adaptive-desync-split.json`](06-examples/03-adaptive-desync-split.json) — локальная сетевая оптимизация (`mixed` + `tun`, `desync` `adaptive`, расписание `time_window`).
-- [`04-server-multiplex.json`](06-examples/04-server-multiplex.json) — мультипротокольный сервер (`vless` REALITY, `hysteria2` Salamander, `tuic` v5, `anytls`, `shadowsocks` 2022, `fptn`).
-- [`05-wireguard-awg-tailscale.json`](06-examples/05-wireguard-awg-tailscale.json) — туннельные эндпоинты (`wireguard` + AmneziaWG + port hopping и `tailscale` MagicDNS / Exit Node).
-- [`06-chains-and-balancers.json`](06-examples/06-chains-and-balancers.json) — каскады (`detour` и `chain`) + `selector` и `urltest` (`sticky`, `priority` `tiers`).
-- [`07-mobile-embedded-tun.json`](06-examples/07-mobile-embedded-tun.json) — компактный профиль для iOS / Android (`tun`, `dns`, `cache_file`).
+- [`01-openwrt-tproxy-router.yaml`](06-examples/01-openwrt-tproxy-router.yaml) - маршрутизатор OpenWrt (`tproxy`, DoH/FakeIP, `.trs`, VLESS REALITY PQ, резервный `desync`, `api`, `state`).
+- [`02-desktop-tun-client.yaml`](06-examples/02-desktop-tun-client.yaml) - настольный клиент (`tun` `smoltcp`, `mixed`, VLESS REALITY + XHTTP `xmux`, балансировщик `auto`, split routing).
+- [`03-adaptive-desync-split.yaml`](06-examples/03-adaptive-desync-split.yaml) - локальная сетевая оптимизация (`mixed` + `tun`, `desync` `adaptive`, расписание `time_window`).
+- [`04-server-multiplex.yaml`](06-examples/04-server-multiplex.yaml) - мультипротокольный сервер (`vless` REALITY, `hysteria2` Salamander, `tuic` v5, `anytls`, `shadowsocks` 2022, `fptn`).
+- [`05-wireguard-awg-tailscale.yaml`](06-examples/05-wireguard-awg-tailscale.yaml) - туннельные эндпоинты (`awg` с AmneziaWG + port hopping и `tailscale` MagicDNS / Exit Node).
+- [`06-chains-and-balancers.yaml`](06-examples/06-chains-and-balancers.yaml) - каскады (`via` и `chain`) + `select` и `auto` (`sticky`, `priority` `tiers`).
+- [`07-mobile-embedded-tun.yaml`](06-examples/07-mobile-embedded-tun.yaml) - компактный профиль для iOS / Android (`tun`, `dns`, `state`).
+- [`08-tachyon-v1-router.yaml`](06-examples/08-tachyon-v1-router.yaml) - роутер в нативном формате `tachyon/v1` (`profiles`, `sources`, `listeners`, `upstreams`, компактный DSL правил + `trs://`).
+- [`09-clash-profile-direct.yaml`](06-examples/09-clash-profile-direct.yaml) - прямой запуск YAML-профиля Clash / Mihomo без ручной конвертации.
 
 ---
 
@@ -76,21 +79,25 @@
 # Вывод версии ядра
 tachyon-core version
 
-# Предстартовая проверка синтаксиса и семантики конфигурации
-tachyon-core check -c /etc/tachyon-core/config.json
+# Предстартовая проверка синтаксиса и семантики (tachyon/v1 YAML, Clash YAML или JSON)
+tachyon-core check -c /etc/tachyon-core/config.yaml
 
-# Запуск службы с одним файлом или каталогом фрагментов JSON
-tachyon-core run -c /etc/tachyon-core/config.json
+# Запуск службы с файлом, overlay-наложением или каталогом фрагментов
+tachyon-core run -c /etc/tachyon-core/config.yaml --overlay /tmp/local.yaml
 tachyon-core run -C /etc/tachyon-core/conf.d
 
-# Компиляция, декомпиляция и проверка наборов правил
+# Диагностика и подписки
+tachyon-core probe-tls edge.example.com:443 --sni www.microsoft.com
+tachyon-core subscription benchmark "https://example.com/sub.txt"
+
+# Компиляция, декомпиляция, проверка и конвертация AdBlock-списков
 tachyon-core rule-set compile rules.json -o rules.srs
 tachyon-core rule-set decompile rules.srs -o rules.json
 tachyon-core rule-set match rules.srs example.com
-tachyon-core rule-set upgrade rules.srs
+tachyon-core rule-set convert-adblock filter.txt -o adblock.trs
 ```
 
-Для генерации ключей и сертификатов без внешних утилит доступны команды `tachyon-core generate reality-keypair`, `wg-keypair`, `tls-keypair`, `uuid`, `rand`. Подробнее см. [CLI и параметры рантайма](04-api-and-cli/cli-and-runtime.md).
+Для генерации ключей и сертификатов без внешних утилит доступны команды `tachyon-core generate reality-keypair`, `wg-keypair` и `tls-keypair`. Подробнее см. [CLI и параметры рантайма](04-api-and-cli/cli-and-runtime.md).
 
 ---
 
@@ -106,7 +113,7 @@ tachyon-core rule-set upgrade rules.srs
 | `selector` / `urltest` | Outbound | Нет | Да | Да | Группы, `auto_failover`, нативные балансировщики |
 | `chain` | Outbound | Нет | Да | Да | Декларативные многоступенчатые цепочки |
 | `tproxy` | Нет | Да | Да | Да | Linux `IP_TRANSPARENT` (IPv4/IPv6) |
-| `redirect` | Нет | Да | Да | Нет | Linux NAT redirect (`SO_ORIGINAL_DST`) |
+| `ebpf` | Нет | Да | Да | Да | Linux TC `bpf_sk_assign` (`selective` / `full`, авто-маршруты и `fallback_tproxy`) |
 | `tun` | Нет | Да | Да | Да | Стек `smoltcp`, `auto_route`, GSO, таблица `2022` |
 | `mixed` | Нет | Да | Да | Да | Единый порт SOCKS4/4a/5 (`UDP ASSOCIATE`) и HTTP `CONNECT` |
 | `socks` | Outbound | Да | Да | Да | SOCKS4/4a/5, поддержка `UoT` |

@@ -1,0 +1,60 @@
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+external-controller: 127.0.0.1:9090
+
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.0/15
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - https://1.1.1.1/dns-query
+
+proxies:
+  - name: edge-vless
+    type: vless
+    server: edge.example.com
+    port: 443
+    uuid: 00000000-0000-4000-8000-000000000001
+    network: tcp
+    tls: true
+    servername: edge.example.com
+    flow: xtls-rprx-vision
+    client-fingerprint: chrome
+
+  - name: edge-ss2022
+    type: ss
+    server: edge2.example.com
+    port: 8443
+    cipher: 2022-blake3-aes-128-gcm
+    password: "AAECAwQFBgcICQoLDA0ODw=="
+    udp: true
+
+proxy-groups:
+  - name: Auto
+    type: url-test
+    proxies:
+      - edge-vless
+      - edge-ss2022
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+
+  - name: Proxy
+    type: select
+    proxies:
+      - Auto
+      - edge-vless
+      - edge-ss2022
+      - DIRECT
+
+rules:
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,example.org,Proxy
+  - MATCH,Proxy

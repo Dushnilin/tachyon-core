@@ -1,6 +1,8 @@
 # Интеграция `tachyon-core` на мобильных платформах (iOS и Android)
 
-Руководство описывает встраивание `tachyon-core` (v0.6.2) в мобильные VPN-клиенты на iOS (`NEPacketTunnelProvider` через `TachyonCore.xcframework`) и Android (`VpnService` через JNI-библиотеку `libtachyon.so` или автономный PIE-бинарник).
+Руководство описывает встраивание `tachyon-core` (v0.7.7) в мобильные VPN-клиенты на iOS (`NEPacketTunnelProvider` через `TachyonCore.xcframework`) и Android (`VpnService` через JNI-библиотеку `libtachyon.so` или автономный PIE-бинарник).
+
+> **Профиль сборки `client` и формат конфигурации:** при сборке мобильных библиотек рекомендуется профиль без серверных инбаундов (`--no-default-features --features "client,clash-api"`), уменьшающий размер бинарника при сохранении всех клиентских протоколов, маршрутизации, DNS и подписок. Функции C ABI (`tachyon_core_check`, `tachyon_core_start`, `tachyon_core_reload`) и JNI-метод `start(...)` принимают скомпилированный/Legacy JSON (`serde_json::from_str`), тогда как JNI `check(...)` принимает `tachyon/v1` YAML, Clash YAML и JSON. Если хост-приложение хранит профили в `tachyon/v1` YAML или Clash YAML, их можно скомпилировать в IR JSON на стороне Rust (`core_config::parse_and_check_warnings`) или разобрать через `tachyon_core_parse_subscription` / `parseSubscription`.
 
 ---
 
@@ -8,7 +10,7 @@
 
 ### Релизный артефакт и структура XCFramework
 
-В каждом релизе публикуется архив `tachyon-core-ios-xcframework-v0.6.2.tar.gz`, содержащий `TachyonCore.xcframework` со статическими библиотеками для двух срезов:
+В каждом релизе публикуется архив `tachyon-core-ios-xcframework-v0.7.7.tar.gz`, содержащий `TachyonCore.xcframework` со статическими библиотеками для двух срезов (а заголовок `include/tachyon_core.h` дополнительно экспортирует `tachyon_core_fetch_subscription`, `tachyon_core_parse_subscription`, `tachyon_core_set_network_state` и другие функции C ABI):
 
 | Срез XCFramework | Целевой профиль Rust | Назначение |
 |---|---|---|
@@ -16,7 +18,7 @@
 | `ios-arm64-simulator` | `aarch64-apple-ios-sim` | Симулятор iOS на Apple Silicon |
 
 Внутри каждого среза в каталоге `Headers/` находятся:
-- `tachyon_core.h` — заголовочный файл C ABI (см. [Встраивание через Rust и C ABI](embedding-rust-and-c.md));
+- `tachyon_core.h`: заголовочный файл C ABI (см. [Встраивание через Rust и C ABI](embedding-rust-and-c.md));
 - `module.modulemap`:
   ```text
   module TachyonCore {
@@ -40,16 +42,16 @@
 - буферы потоков (`32..=56 KiB`), пулы ретрансляции, ёмкость кэша DNS, FakeIP и таблицы UDP NAT масштабируются под профиль 50 MiB;
 - фоновая задача мониторинга давления памяти и эндпоинт `POST /tachyon/memory/trim` очищают пулы буферов и кэши при росте RSS.
 
-Дополнительные рекомендации для конфигурации iOS (см. также [Пример компактного мобильного конфига](../06-examples/07-mobile-embedded-tun.json)):
+Дополнительные рекомендации для конфигурации iOS (см. также [Пример компактного мобильного конфига](../06-examples/07-mobile-embedded-tun.yaml)):
 - используйте компактные `.trs`-наборы правил (zero-copy `mmap`, не загружающие деревья правил в кучу процесса);
 - задавайте `auto_route: false` в инбаунде `tun` (маршрутами и DNS управляет `NEPacketTunnelNetworkSettings`);
 - храните `cache.db` в общем App Group контейнере (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`).
 
 ### Жизненный цикл и передача `tun_fd`
 
-На iOS процесс расширения не может самостоятельно открывать `utun` — файловый дескриптор выдаётся системой после вызова `setTunnelNetworkSettings(...)`.
+На iOS процесс расширения не может самостоятельно открывать `utun`: файловый дескриптор выдаётся системой после вызова `setTunnelNetworkSettings(...)`.
 - Передайте полученный `tun_fd >= 0` вторым аргументом в `tachyon_core_start(config_json, tun_fd)`.
-- Движок валидирует исходный JSON-конфиг, после чего автоматически внедряет `"fd": tun_fd` во все инбаунды с `"type": "tun"` и переводит дескриптор в неблокирующий режим (`O_NONBLOCK`).
+- Движок валидирует переданный JSON-конфиг, после чего автоматически внедряет `"fd": tun_fd` во все инбаунды с `"type": "tun"` и переводит дескриптор в неблокирующий режим (`O_NONBLOCK`).
 - При последующем вызове `tachyon_core_reload(new_config_json)` сохранённый `tun_fd` подставляется автоматически; если инбаунды не изменились, выполняется обновление на месте (`reload_in_place`) без обрыва соединений.
 - Для режима без TUN (только локальный прокси) передайте `tun_fd = -1`.
 
@@ -173,8 +175,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func loadConfigJson() throws -> String {
-        // Чтение конфигурации из App Group контейнера
-        fatalError("provide config.json from App Group container")
+        // Чтение скомпилированного JSON-конфига из App Group контейнера
+        fatalError("provide compiled config JSON from App Group container")
     }
 }
 ```
@@ -191,9 +193,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
 | ABI Android | JNI-библиотека (встраивание в процесс) | Автономный PIE-бинарник |
 |---|---|---|
-| `arm64-v8a` | `libtachyon-arm64-v8a.so` | `tachyon-core-aarch64-linux-android-v0.6.2.tar.gz` |
-| `armeabi-v7a` | `libtachyon-armeabi-v7a.so` | `tachyon-core-armv7-linux-androideabi-v0.6.2.tar.gz` |
-| `x86_64` | `libtachyon-x86_64.so` | `tachyon-core-x86_64-linux-android-v0.6.2.tar.gz` |
+| `arm64-v8a` | `libtachyon-arm64-v8a.so` | `tachyon-core-aarch64-linux-android-v0.7.7.tar.gz` |
+| `armeabi-v7a` | `libtachyon-armeabi-v7a.so` | `tachyon-core-armv7-linux-androideabi-v0.7.7.tar.gz` |
+| `x86_64` | `libtachyon-x86_64.so` | `tachyon-core-x86_64-linux-android-v0.7.7.tar.gz` |
 
 Особенности сборки:
 - Динамическая линковка с Bionic (NDK API 24+).
@@ -217,12 +219,12 @@ app/src/main/jniLibs/
 
 | Метод Kotlin / Java | Возвращаемое значение | Назначение |
 |---|---|---|
-| `start(config: String, tunFd: Int, protectPath: String, logPath: String): Int` | `0` (успех) или `-1` | Валидирует конфиг, внедряет платформенные параметры и запускает ядро. Блокирующий вызов — выполнять вне main thread, не вызывать параллельно со `stop()`. |
+| `start(config: String, tunFd: Int, protectPath: String, logPath: String): Int` | `0` (успех) или `-1` | Валидирует JSON-конфиг, внедряет платформенные параметры и запускает ядро. Блокирующий вызов (выполнять вне main thread, не вызывать параллельно со `stop()`). |
 | `stop(): Int` | `0` (успех) или `-1` | Останавливает слушатели, дожидается завершения задач (`shutdown_wait`) и останавливает Tokio-рантайм. Блокирующий вызов. |
 | `lastError(): String?` | Строка ошибки | Текст последней ошибки, записанной при возврате `-1`. |
-| `version(): String?` | `"0.6.2"` | Версия встроенного ядра. |
+| `version(): String?` | `"0.7.7"` | Версия встроенного ядра. |
 | `nativeStats(): String?` | JSON | Счётчики и телеметрия активного балансировщика: `{"running":true,"up":N,"down":N,"connections":M,"balancer":{"tag":...,"now":...,"mode":...,"telemetry":...}}`. |
-| `check(config: String): String?` | JSON | Валидация конфигурации без запуска: `{"ok":true,"warnings":[...]}` или `{"ok":false,"error":"..."}`. |
+| `check(config: String): String?` | JSON | Валидация конфигурации (`tachyon/v1` YAML, Clash YAML или JSON) без запуска: `{"ok":true,"warnings":[...]}` или `{"ok":false,"error":"..."}`. |
 | `fetchSubscription(url: String, customUa: String, sendHwid: Boolean, customHwid: String, insecure: Boolean): String?` | JSON | Адаптивная загрузка и разбор подписки (если ядро запущено, сначала пытается идти через `socks5://127.0.0.1:2080`, затем напрямую). Возвращает `{"ok":true,"body":...,"nodes":[...],"primary_tags":[...],"user_agent":...,"user_info":{...}}` или `{"ok":false,"error":...}`. |
 | `parseSubscription(payload: String): String?` | JSON | Офлайн-разбор тела подписки всех форматов: `{"ok":true,"nodes":[...],"primary_tags":[...]}` или `{"ok":false,"error":...}`. |
 | `protectOpen(path: String): Int` | `0` или `-1` | Привязывает Unix domain socket по пути `path` (предварительно удаляя старый файл сокета). Вызывать до `start(...)`. |
@@ -231,9 +233,9 @@ app/src/main/jniLibs/
 
 ### Автоматическая модификация конфигурации внутри `start(...)`
 
-В Android-приложении исходный JSON-документ проходит валидацию `check_str_warnings` как есть (без нестандартных полей), после чего JNI-слой выполняет следующие действия:
+В Android-приложении переданный JSON-документ проходит валидацию `check_str_warnings` как есть (без нестандартных полей), после чего JNI-слой выполняет следующие действия:
 1. Разворачивает секции подписок (при их наличии).
-2. Если `tunFd >= 0`, вставляет `"fd": tunFd` в каждый инбаунд с `"type": "tun"` (при `tunFd < 0` поле не добавляется — режим без TUN).
+2. Если `tunFd >= 0`, вставляет `"fd": tunFd` в каждый инбаунд с `"type": "tun"` (при `tunFd < 0` поле не добавляется: режим без TUN).
 3. Если `protectPath` не пуст, вставляет `"protect_path": protectPath` во все записи `outbounds` и `endpoints`, где это поле не задано явно.
 4. Удаляет секцию `ntp` (на Android встроенный NTP открывает незащищённый UDP-сокет, который при активном VPN зацикливался бы обратно в TUN).
 5. Если `logPath` не пуст, записывает `"log.output": logPath` (при наличии секции `log`) и выполняет `chdir` в родительский каталог `logPath`, чтобы `cache.db` и кэш наборов правил создавались в доступном на запись каталоге приложения, а не в read-only корне процесса.
@@ -362,4 +364,4 @@ class TachyonVpnService : VpnService() {
 Если архитектура приложения запускает `tachyon-core` как дочерний процесс вместо JNI (`libtachyon.so`):
 - Поместите бинарник `tachyon-core` в `jniLibs/<abi>/libtachyon_exec.so` (чтобы Android извлёк его с правом на исполнение в `applicationInfo.nativeLibraryDir`, с учётом `android:extractNativeLibs="true"`).
 - Создайте сервер Unix-сокета в приложении (`LocalServerSocket` / `UnixServerSocket`), принимающий `SCM_RIGHTS` + 1 байт и отвечающий 1 байтом после `VpnService.protect(fd)`.
-- Передайте `tun_fd` через унаследованный дескриптор и переменную окружения `TACHYON_TUN_FD` (или поле `fd`), а путь к сокету — через `protect_path` в каждом аутбаунде/эндпоинте.
+- Передайте `tun_fd` через унаследованный дескриптор и переменную окружения `TACHYON_TUN_FD` (или поле `fd`), а путь к сокету через `protect_path` в каждом аутбаунде/эндпоинте. При запуске как отдельный процесс бинарник напрямую принимает `tachyon/v1` YAML (`config.yaml`), Clash YAML и JSON.

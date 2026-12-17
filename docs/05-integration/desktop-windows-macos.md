@@ -1,22 +1,22 @@
 # Интеграция `tachyon-core` на Windows и macOS
 
-Руководство описывает установку и эксплуатацию `tachyon-core` (v0.6.2) на настольных ОС Windows и macOS: работу с TUN-интерфейсами (встроенный Wintun и нативный `utun`), настройку системного прокси, автозапуск в виде службы и способы интеграции движка в настольные приложения.
+Руководство описывает установку и эксплуатацию `tachyon-core` (v0.7.7) на настольных ОС Windows и macOS: работу с TUN-интерфейсами (встроенный Wintun и нативный `utun`), настройку системного прокси, автозапуск в виде службы и способы интеграции движка в настольные приложения. Полный пример клиентской конфигурации приведён в [02-desktop-tun-client.yaml](../06-examples/02-desktop-tun-client.yaml).
 
 ## Загрузка и подготовка бинарников
 
 | Платформа | Релизный артефакт | Исполняемый файл | Целевой профиль |
 |---|---|---|---|
-| Windows x86_64 | `tachyon-core-windows-amd64-v0.6.2.zip` | `tachyon-core.exe` | `x86_64-pc-windows-msvc` |
-| macOS Apple Silicon | `tachyon-core-darwin-arm64-v0.6.2.tar.gz` | `tachyon-core` | `aarch64-apple-darwin` (ARMv8 AES/PMULL/NEON) |
-| macOS Intel | `tachyon-core-darwin-amd64-v0.6.2.tar.gz` | `tachyon-core` | `x86_64-apple-darwin` |
+| Windows x86_64 | `tachyon-core-windows-amd64-v0.7.7.zip` | `tachyon-core.exe` | `x86_64-pc-windows-msvc` |
+| macOS Apple Silicon | `tachyon-core-darwin-arm64-v0.7.7.tar.gz` | `tachyon-core` | `aarch64-apple-darwin` (ARMv8 AES/PMULL/NEON) |
+| macOS Intel | `tachyon-core-darwin-amd64-v0.7.7.tar.gz` | `tachyon-core` | `x86_64-apple-darwin` |
 
 ### macOS: снятие карантина Gatekeeper
 
 После распаковки архива, загруженного браузером, снимите атрибут карантина:
 
 ```bash
-tar -xzf tachyon-core-darwin-arm64-v0.6.2.tar.gz
-sudo install -m 0755 tachyon-core-darwin-arm64-v0.6.2 /usr/local/bin/tachyon-core
+tar -xzf tachyon-core-darwin-arm64-v0.7.7.tar.gz
+sudo install -m 0755 tachyon-core-darwin-arm64-v0.7.7 /usr/local/bin/tachyon-core
 sudo xattr -dr com.apple.quarantine /usr/local/bin/tachyon-core
 tachyon-core version
 ```
@@ -34,23 +34,22 @@ tachyon-core version
 - При запуске без прав Администратора движок записывает предупреждение в лог и переводит `tun`-инбаунд в пассивный режим без аварийного завершения остальных инбаундов.
 - При завершении работы процесс удаляет созданный программный адаптер и маршруты.
 
-Пример секции `inbounds` для Windows:
+Пример секции `listeners` для Windows:
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "tun",
-      "tag": "tun-in",
-      "interface_name": "TachyonTun",
-      "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-      "mtu": 1500,
-      "auto_route": true,
-      "strict_route": true,
-      "stack": "gvisor"
-    }
-  ]
-}
+```yaml
+schema: tachyon/v1
+
+listeners:
+  - id: tun-in
+    type: tun
+    interface_name: TachyonTun
+    address:
+      - 172.19.0.1/30
+      - fdfe:dcba:9876::1/126
+    mtu: 1500
+    auto_route: true
+    strict_route: true
+    stack: gvisor
 ```
 
 ### macOS: нативный интерфейс `utun`
@@ -65,22 +64,20 @@ tachyon-core version
   4. перенастраивает DNS на активных сетевых службах через `/usr/sbin/networksetup -setdnsservers` и очищает кэш `mDNSResponder`;
   5. при корректном завершении (`SIGTERM` / `SIGINT`) восстанавливает исходные DNS-серверы и удаляет добавленные маршруты.
 
-Пример секции `inbounds` для macOS:
+Пример секции `listeners` для macOS:
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "tun",
-      "tag": "tun-in",
-      "interface_name": "utun9",
-      "address": ["172.19.0.1/30"],
-      "mtu": 1500,
-      "auto_route": true,
-      "stack": "gvisor"
-    }
-  ]
-}
+```yaml
+schema: tachyon/v1
+
+listeners:
+  - id: tun-in
+    type: tun
+    interface_name: utun9
+    address:
+      - 172.19.0.1/30
+    mtu: 1500
+    auto_route: true
+    stack: gvisor
 ```
 
 ---
@@ -89,18 +86,14 @@ tachyon-core version
 
 Если права Администратора / `root` недоступны или требуется проксировать только приложения, поддерживающие HTTP/SOCKS-прокси, используйте инбаунд `mixed` или `http`:
 
-```json
-{
-  "inbounds": [
-    {
-      "type": "mixed",
-      "tag": "mixed-in",
-      "listen": "127.0.0.1",
-      "listen_port": 2080,
-      "set_system_proxy": false
-    }
-  ]
-}
+```yaml
+schema: tachyon/v1
+
+listeners:
+  - id: mixed-in
+    type: mixed
+    listen: 127.0.0.1:2080
+    set_system_proxy: false
 ```
 
 > **Примечание о `set_system_proxy`:** поле `set_system_proxy` принимается валидатором конфигурации `tachyon-core` для совместимости со схемой sing-box, но сам процесс `tachyon-core` не модифицирует системный реестр Windows и настройки прокси macOS. Включение/отключение системного прокси ОС выполняется графической оболочкой приложения или скриптом запуска.
@@ -147,10 +140,10 @@ networksetup -setsocksfirewallproxystate "$SERVICE" off
 ```powershell
 mkdir C:\ProgramData\tachyon-core
 Copy-Item .\tachyon-core.exe C:\ProgramData\tachyon-core\
-Copy-Item .\config.json C:\ProgramData\tachyon-core\
+Copy-Item .\config.yaml C:\ProgramData\tachyon-core\
 
 nssm install tachyon-core C:\ProgramData\tachyon-core\tachyon-core.exe
-nssm set tachyon-core AppParameters "run -c C:\ProgramData\tachyon-core\config.json -D C:\ProgramData\tachyon-core"
+nssm set tachyon-core AppParameters "run -c C:\ProgramData\tachyon-core\config.yaml -D C:\ProgramData\tachyon-core"
 nssm set tachyon-core AppDirectory C:\ProgramData\tachyon-core
 nssm set tachyon-core AppStdout C:\ProgramData\tachyon-core\stdout.log
 nssm set tachyon-core AppStderr C:\ProgramData\tachyon-core\stderr.log
@@ -163,7 +156,7 @@ nssm start tachyon-core
 ```powershell
 $action = New-ScheduledTaskAction `
     -Execute "C:\ProgramData\tachyon-core\tachyon-core.exe" `
-    -Argument "run -c C:\ProgramData\tachyon-core\config.json -D C:\ProgramData\tachyon-core" `
+    -Argument "run -c C:\ProgramData\tachyon-core\config.yaml -D C:\ProgramData\tachyon-core" `
     -WorkingDirectory "C:\ProgramData\tachyon-core"
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
@@ -189,7 +182,7 @@ Register-ScheduledTask -TaskName "TachyonCore" -Action $action -Trigger $trigger
         <string>/usr/local/bin/tachyon-core</string>
         <string>run</string>
         <string>-c</string>
-        <string>/etc/tachyon-core/config.json</string>
+        <string>/etc/tachyon-core/config.yaml</string>
         <string>-D</string>
         <string>/var/lib/tachyon-core</string>
     </array>
@@ -229,10 +222,10 @@ sudo launchctl kill SIGHUP system/org.tachyon.core
 
 Рекомендуемый вариант для приложений на Electron, Qt, C# и кроссплатформенных GUI, особенно когда для TUN требуется отдельный привилегированный helper-сервис:
 
-1. Приложение запускает `tachyon-core run -c <path> -D <workdir>` с локальным контроллером `127.0.0.1:<port>` и сгенерированным на сессию токеном `secret`.
-2. Перед применением новой конфигурации UI проверяет её через `tachyon-core check -c <candidate>` (или `tachyon-core reload-preview --current ...`) и отправляет `PUT /configs` (`{"path": "..."}` или `{"payload": "..."}`).
-3. Переключение узлов (`PUT /proxies/{group}`), массовый пинг (`POST /tachyon/delay-batch`), трафик в реальном времени (`ws://.../traffic`), активные соединения (`ws://.../connections`), диагностика (`POST /tachyon/connection-test`) и сводка здоровья (`GET /tachyon/health`) выполняются по HTTP/WebSocket.
-4. Для импорта подписок и декодирования ссылок без реализации парсеров в UI доступны CLI-команды `tachyon-core subscription fetch/parse/decrypt`.
+1. Приложение запускает `tachyon-core run -c <path> -D <workdir>` (поддерживаются нативный `tachyon/v1` YAML `config.yaml`, Clash/Mihomo YAML и Legacy `config.json`, опционально с `--overlay <override>`) с локальным контроллером `127.0.0.1:<port>` и сгенерированным на сессию токеном `secret`.
+2. Перед применением новой конфигурации UI проверяет её через `tachyon-core check -c <candidate>` (или `tachyon-core reload-preview --current ...` / `tachyon-core reload-plan ...`) и отправляет `PUT /configs` (`{"path": "..."}` или `{"payload": "..."}`).
+3. Переключение узлов (`PUT /proxies/{group}`), массовый пинг (`POST /tachyon/delay-batch`), трафик в реальном времени (`ws://.../traffic`), активные соединения (`ws://.../connections`), диагностика (`POST /tachyon/connection-test`) и сводка здоровья (`GET /tachyon/health`, со встроенным мониторингом RSS на Windows и macOS) выполняются по HTTP/WebSocket.
+4. Для импорта подписок и декодирования ссылок без реализации парсеров в UI доступны CLI-команды `tachyon-core subscription fetch/parse/benchmark/hwid`.
 
 ### 2. Прямое встраивание в процесс
 

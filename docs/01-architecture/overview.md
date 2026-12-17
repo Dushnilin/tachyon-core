@@ -1,6 +1,6 @@
 # Архитектура ядра `tachyon-core`
 
-`tachyon-core` (v0.6.2) — автономное ядро маршрутизации и туннелирования трафика на Rust (edition 2024, MSRV 1.89), собираемое в единый статический исполняемый файл или встраиваемую библиотеку (C ABI / JNI). Конфигурационная схема и CLI совместимы с контрактом `sing-box` (`check` / `run`), при этом ядро во всех выводах и журналах идентифицируется как `tachyon-core` и не зависит от C-криптографических библиотек (`ring`, `aws-lc-rs`, `openssl`).
+`tachyon-core` (`v0.7.7`) - автономное ядро маршрутизации и туннелирования трафика на Rust (edition 2024, MSRV 1.89), собираемое в единый статический исполняемый файл или встраиваемую библиотеку (C ABI / JNI). Поддерживаются три входных формата конфигурации: нативный [`tachyon/v1`](../02-config/tachyon-v1-yaml.md) YAML (основной), классический JSON (совместимый со схемой `sing-box`) и прямой запуск YAML-профилей Clash/Mihomo, при этом ядро во всех выводах и журналах идентифицируется как `tachyon-core` и не зависит от C-криптографических библиотек (`ring`, `aws-lc-rs`, `openssl`).
 
 ---
 
@@ -21,8 +21,8 @@ flowchart TD
 
 | Крейт | Назначение и зона ответственности | Ключевые особенности |
 |---|---|---|
-| `core-cli` | Точка входа бинарника `tachyon-core`: разбор аргументов, загрузка/слияние JSON-конфигов (`-c`, `-C`), `check`, `run`, `reload-preview`, `api`, `generate`, `format`, `merge`, `rule-set`, `fptn`, `subscription`. | Единственная точка конструирования Tokio runtime для CLI; подъём мягкого лимита `RLIMIT_NOFILE` (до `min(rlim_max, 65535)`); шим `fmaximum_num` для soft-float `arm`/`mips`; опциональная фича `allocstat`. |
-| `core-config` | Строгая валидация конфигурации, нормализация диагностик, декодер/энкодер бинарных наборов правил `.srs` (v1–v5), парсер подписок/URI, расшифровка подписок `Happ`, разбор токенов `fptn:`/`fptnb:`, схема `desync` и VLESS `encryption`. | Не эмитирует сообщения в формате Go `encoding/json` — преобразует диагностику к собственному формату с указанием JSON-пути, ожидаемого и фактического типа. |
+| `core-cli` | Точка входа бинарника `tachyon-core`: разбор аргументов, загрузка/слияние YAML/JSON-конфигов (`-c`, `-c -`, `-C`, `--overlay`), `check`, `run`, `reload-plan`, `reload-preview`, `generate`, `rule-set`, `fptn`, `subscription`, `probe-tls`, `desync`, `inspect`. | Единственная точка конструирования Tokio runtime для CLI; подъём мягкого лимита `RLIMIT_NOFILE` (до `min(rlim_max, 65535)`); шим `fmaximum_num` для soft-float `arm`/`mips`; опциональная фича `allocstat`. |
+| `core-config` | Компилятор `tachyon/v1` YAML, прямой импортёр Clash/Mihomo YAML, строгая валидация конфигурации, нормализация диагностик, декодер/энкодер бинарных наборов правил `.srs` (v1-v5), парсер подписок/URI, расшифровка подписок `Happ`/`v2raytun`/`incy`, разбор токенов `fptn:`/`fptnb:`, схема `desync` и VLESS `encryption`. | Не эмитирует сообщения в формате Go `encoding/json`: преобразует диагностику к собственному формату с указанием пути (и строки YAML), ожидаемого и фактического типа. |
 | `core-runtime` | Плоскость данных и управления: все входящие и исходящие обработчики, маршрутизатор, DNS-сервис, FakeIP, Zero-Copy `mmap` наборы правил `.trs`, аппаратная адаптация, `cache_file`, Clash/Tachyon REST API, телеметрия, логирование, NTP, сетевые пространства имён Linux, C ABI (`ffi`). | Единый экземпляр `BoxInstance`; атомарная горячая перезагрузка `reload_in_place`; изоляция состояния per-router; модуль `bbolt` — байтово совместимое с `go.etcd.io/bbolt` хранилище `cache.db`; сборка в `staticlib` для Apple `TachyonCore.xcframework`. |
 | `core-crypto` | `no_std + alloc` криптографический провайдер для `rustls` и `quinn` на базе RustCrypto без C-зависимостей. | Runtime ISA-диспетчеризация (`VAES`/`VPCLMULQDQ`, `AES-NI`/`PCLMULQDQ`, `AVX2`/`SSE2`, `ARMv8` AES/PMULL/`NEON`), Linux `AF_ALG` с автокалибровкой, постквантовый обмен ключами `X25519MLKEM768` и верификация подписей FIPS 204 (`ML-DSA-44/65/87`). |
 | `core-tls` | Собственный асинхронный стек TLS 1.3 (клиент и сервер), таблицы отпечатков uTLS ClientHello, протокол REALITY, ECH (RFC 9849 + pure-Rust HPKE RFC 9180), сжатие сертификатов (RFC 8879), ring-free QUIC-бэкенд для `quinn`. | Поддержка временных X.509 v1 сертификатов REALITY, двухпоколенный lock-free Bloom-фильтр защиты от повторов (16 KiB), корректировка времени через NTP-смещение. |
@@ -124,15 +124,17 @@ flowchart LR
 
 ## 4. Горячая перезагрузка (`reload_in_place`)
 
-В режиме `run` на Unix-системах сигнал `SIGHUP` (а также REST-запрос `PUT /configs` в Clash API) инициирует перезагрузку конфигурации. Перед остановкой чего-либо новый документ обязательно проходит строгую проверку `core_config::check_str`.
+В режиме `run` на Unix-системах сигнал `SIGHUP` (а также REST-запросы `PUT /configs` и `PUT /tachyon/v1/config` в Clash API) инициирует перезагрузку конфигурации. Перед остановкой чего-либо новый документ обязательно проходит компиляцию и строгую проверку (с исключением секций Control Plane формата `tachyon/v1` из расчёта дайджеста Data Plane).
 
-Предварительно оценить применимость горячей перезагрузки без изменения работающего экземпляра можно командой:
+Предварительно оценить применимость горячей перезагрузки без изменения работающего экземпляра можно командами:
 
 ```sh
-tachyon-core reload-preview --current /etc/tachyon-core/config.json /tmp/candidate.json
+tachyon-core reload-preview --current /etc/tachyon-core/config.yaml /tmp/candidate.yaml
+# или получить полный JSON-план перезагрузки:
+tachyon-core reload-plan -c /etc/tachyon-core/config.yaml -n /tmp/candidate.yaml
 ```
 
-Команда выводит JSON с полями `in_place` (`true`/`false`), `current_digest` и `candidate_digest` (SHA-256 от сериализованного JSON с сохранением порядка ключей). Текущее применённое состояние работающего процесса доступно через `GET /tachyon/config-state` (`ready`, `revision`, `digest`, `pid`).
+Команда выводит JSON с полями `in_place` (`true`/`false`), `current_digest` и `candidate_digest` (SHA-256 от канонического Data Plane документа). Текущее применённое состояние работающего процесса доступно через `GET /tachyon/config-state` (`ready`, `revision`, `digest`, `pid`).
 
 ### Матрица допустимости `can_reload_in_place`
 

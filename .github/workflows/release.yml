@@ -108,15 +108,15 @@ jobs:
             budget: 20971520
           - name: darwin-arm64
             target: aarch64-apple-darwin
-            os: macos-15-intel
+            os: macos-15
             budget: 16777216
           - name: darwin-amd64
             target: x86_64-apple-darwin
-            os: macos-15-intel
+            os: macos-15
             budget: 16777216
           - name: ios-xcframework
             target: aarch64-apple-ios
-            os: macos-15-intel
+            os: macos-15
             is_ios_xcframework: true
             budget: 16777216
           # Android NDK targets (Bionic PIE binary & libtachyon.so JNI library, API 24+, 16 KB page alignment)
@@ -523,6 +523,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          # Public repo keeps a frozen .gitignore (from v0.1.2) that ignores BENCHMARK.*,
+          # so force-add the generated benchmark reports explicitly.
+          git add -f BENCHMARK.md BENCHMARK.html 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "релиз ${tag} (обновление документации и списка изменений)"
           fi

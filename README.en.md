@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://github.com/Dushnilin/tachyon-core/releases/latest"><img src="https://img.shields.io/github/v/release/Dushnilin/tachyon-core?color=38bdf8&labelColor=19191b" alt="Latest Release"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.89%2B%20(2024)-232325?labelColor=19191b" alt="Rust 1.89+ (2024)"></a>
-  <a href="https://github.com/Dushnilin/tachyon-core/releases/latest"><img src="https://img.shields.io/badge/binary-6.9--10.2%20MiB%20(3.7%20MiB%20tar.gz)-232325?labelColor=19191b" alt="Binary Size"></a>
-  <a href="./BENCHMARK.md"><img src="https://img.shields.io/badge/idle%20rss-4.2%20MiB%20%C2%B7%200.00%20ms%20GC-232325?labelColor=19191b" alt="Idle RSS 4.2 MiB"></a>
+  <a href="https://github.com/Dushnilin/tachyon-core/releases/latest"><img src="https://img.shields.io/badge/binary-13.1%20MiB%20(5.5--6.7%20MiB%20tar.gz)-232325?labelColor=19191b" alt="Binary Size"></a>
+  <a href="./BENCHMARK.md"><img src="https://img.shields.io/badge/idle%20rss-6.0%20MiB%20%C2%B7%200.00%20ms%20GC-232325?labelColor=19191b" alt="Idle RSS 6.0 MiB"></a>
   <a href="https://openwrt.org/"><img src="https://img.shields.io/badge/openwrt-23.05%20%C2%B7%2024.10%20%C2%B7%2025.x%20%C2%B7%20SNAPSHOT-232325?labelColor=19191b" alt="OpenWrt"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-proprietary%20binary-232325?labelColor=19191b" alt="License"></a>
 </p>
@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/readme/metrics-board.en.svg" width="100%" alt="Key engineering metrics of tachyon-core: 4.2 MiB idle RSS, 22.3 ms cold start, 0.00 ms GC pauses, 51.7 Gbps direct throughput, 36/39 matrix wins, 6.9 MiB static musl binary">
+  <img src="./assets/readme/metrics-board.en.svg" width="100%" alt="Key engineering metrics of tachyon-core v0.7.7: 6.0 MiB idle RSS, 75.9 ms cold start, 0.00 ms GC pauses, 66.3 Gbps direct throughput, 52/52 OK in matrix, 13.1 MiB static musl binary">
 </p>
 
 **tachyon-core** is an independent, high-performance network routing, tunneling, and traffic-shaping core for routers, servers, desktops, and mobile systems, written from scratch in 100% pure **Rust (Edition 2024)** with zero Go or C/C++ code. It supports standard JSON configuration schemas and CLI subcommands (`check -c`, `version`, `run`, `generate`, `rule-set`, `tools`) for drop-in operation in existing OpenWrt environments without the Go runtime or garbage collector.
@@ -42,11 +42,11 @@ It implements a complete stack of modern transport and tunneling protocols: **VL
 
 | Metric | `tachyon-core` (Rust) | Go Network Cores | Engineering Impact on Routers |
 |:---|:---:|:---:|:---|
-| **Binary size** | **6.9–10.2 MiB** (`3.2–4.2 MiB` in `.tar.gz`) | 35–76 MiB | **8–10× smaller**: installs directly into internal `/usr/bin/` flash on 16/32/128 MB routers without USB storage or `extroot` |
-| **Idle RAM (RSS)** | **4.2 MiB** | 25–41 MiB | **~10× less**: leaves memory headroom for `conntrack`, Wi-Fi drivers, and LuCI on 64–128 MB RAM gateways |
-| **RAM under load** | **~10 MiB** | 48–85 MiB | **~6× less**: no pre-reserved `mheap` arenas and protection against OOM-Killer triggers |
+| **Binary size** | **13.1 MiB** (`5.5–6.7 MiB` in `.tar.gz`, light & full) | 34–78 MiB | **3–6× smaller**: installs directly into internal `/usr/bin/` flash on 16/32/128 MB routers without USB storage or `extroot` |
+| **Idle RAM (RSS)** | **6.0 MiB** | 20–41 MiB | **~3–7× less**: leaves memory headroom for `conntrack`, Wi-Fi drivers, and LuCI on 64–128 MB RAM gateways |
+| **RAM under load** | **10.6 MiB** (median at RTT 40 ms) / **23.3 MiB** (1,000 conns) | 39–65 MiB | **~3–4× less**: no pre-reserved `mheap` arenas and protection against OOM-Killer triggers |
 | **Garbage collector pauses** | **0.00 ms** | 2–15 ms | Deterministic RAII memory reclamation with zero Stop-The-World pauses, VoIP micro-stutters, or gaming latency spikes |
-| **Cold start** | **22.3 ms** | 160–270 ms | **7–12× faster**: near-instant service readiness on reboot, WAN failover, or hot reload |
+| **Cold start** | **75.9 ms** | 130–278 ms | **1.7–3.7× faster**: fast service readiness on reboot, WAN failover, or hot reload |
 | **Adaptive memory profile** | **4 RAM tiers + 3 pressure levels** | Fixed buffers | Live `/proc/meminfo` (`MemAvailable`) and `cgroup` pressure tracking that automatically shrinks caches and stream windows |
 | **C / CGO dependencies** | **0** | CGO / BoringSSL | Pure-Rust cryptography (`AEAD`, `X25519`, `ML-KEM-768`, `AF_ALG`) — clean static builds for any `mipsel`/`mips` soft-float and `armv6` target |
 
@@ -58,7 +58,7 @@ It implements a complete stack of modern transport and tunneling protocols: **VL
 | Subsystem | Go Network Cores | `tachyon-core` (Pure Rust) |
 |:---|:---|:---|
 | **Memory management** | Continuous background heap scanning and Stop-The-World phases cause CPU spikes and 2–15 ms latency pauses on weak router SoCs | No garbage collector. Socket and buffer memory is freed deterministically the instant a connection goes out of scope (`0.00 ms` pauses) |
-| **Scheduler and pools** | Internal thread pools, goroutine stacks, and `mheap` reservations hold 25–41 MiB even when completely idle | Zero upfront reservation: 4.2 MiB at idle, ~10 MiB under typical router workloads, and automatic cache eviction under memory pressure |
+| **Scheduler and pools** | Internal thread pools, goroutine stacks, and `mheap` reservations hold 20–41 MiB even when completely idle | Zero upfront reservation: 6.0 MiB at idle, 10.6 MiB median under protocol workloads, and automatic cache eviction under memory pressure |
 | **Cryptography on MIPS & ARM** | BoringSSL/CGO breaks cross-compilation on 32-bit `mipsel`/`mips` (`+soft-float`), while `gc` emits less optimal machine code than LLVM | End-to-end pure-Rust crypto provider with hardware `AES-NI` / `ARMv8 NEON` acceleration and Linux kernel `AF_ALG` support — zero C files or `libssl.so` |
 | **Data pipeline** | Repeated userspace buffer copies between client sockets and outbound tunnels | Reusable `bytes::Bytes` buffer pools, Linux `splice` zero-copy forwarding, and transparent stream relaying without intermediate allocations |
 
@@ -67,47 +67,7 @@ It implements a complete stack of modern transport and tunneling protocols: **VL
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-benchmarks.en.svg" width="100%" alt="02 — Performance & Comparison with Go/C Cores">
-</p>
-
-All measurements are taken from static `musl` builds compared against current releases of `sing-box`, `xray-core`, `mihomo`, and the modular C stack `steer`. Full methodology, hardware profiles, and tables across all 39 protocols are available in **[BENCHMARK.md](BENCHMARK.md)** and **[BENCHMARK.html](BENCHMARK.html)**.
-
-### End-to-end routing benchmark (`SOCKS5 Inbound → Direct Outbound`), 1 CPU core
-
-| Core | Binary Size | Cold Start | RAM (Idle / Peak) | Latency p50 / p99 | Throughput | CPU |
-|:---|---:|---:|---:|---:|---:|---:|
-| **`tachyon-core`** | **6.99–10.2 MiB** | **22.3 ms** | **4.2 / 4.6 MiB** | **170.0 / 221.4 µs** | **51.7 Gbps** | **0.163 s/G** |
-| `steer` (C, 3 procs) | 1.76 MiB | 141.9 ms | 5.1 / 5.4 MiB | 173.6 / 221.7 µs | 8.0–9.6 Gbps | 1.067 s/G |
-| `xray-core` (Go, XTLS) | 34.88 MiB | 161.1 ms | 25.0 / 25.6 MiB | 183.9 / 233.4 µs | 53.1 Gbps | 0.158 s/G |
-| `mihomo` (Go, Clash Meta) | 59.12 MiB | 211.3 ms | 32.9 / 33.9 MiB | 188.5 / 251.3 µs | 48.2 Gbps | 0.174 s/G |
-| `sing-box` (Go) | 76.01 MiB | 268.2 ms | 39.9 / 40.8 MiB | 182.6 / 232.8 µs | 51.5 Gbps | 0.166 s/G |
-
-### Multi-protocol benchmark (single-core router profile, 1 stream / 8 streams, Gbit/s)
-
-In the single-core router profile, `tachyon-core` leads in **36 out of 39 protocol scenarios** (`39/39` status `OK`, 3 ties, 0 losses). On multiplexed transports (`HTTP/2`, `gRPC`, `NaiveProxy`, `Hysteria2`, `TUIC v5`), throughput is **2.1–5.4× higher** at a fraction of the peak RSS:
-
-| Protocol | `tachyon-core` | `sing-box` | `xray-core` | `mihomo` | `steer` | Ratio & RSS Notes |
-|:---|---:|---:|---:|---:|---:|:---|
-| **Shadowsocks AES-128-GCM** | **6.95 / 16.60** | 2.59 / 4.79 | 5.71 / 11.17 | 2.49 / 5.03 | 0.01 / 0.11 | **~3.5× faster** than `sing-box` |
-| **AnyTLS (H2MUX TLS)** | **6.16 / 14.86** | 5.52 / 10.95 | — | — | — | **~1.4× faster** at 8 streams |
-| **Mieru (TCP / UDP)** | **6.46 / 13.01** | — | — | 5.20 / 5.71 | — | **~2.3× faster** (client & server) |
-| **VMess + HTTP/2 + TLS** | **2.48 / 11.31** | 1.58 / 2.09 | — | 1.21 / 3.06 | — | **~5.4× faster** over HTTP/2 |
-| **VLESS + HTTP/2 + TLS** | **2.38 / 10.51** | 1.45 / 2.04 | — | 1.46 / 7.52 | — | **~5.2× faster** than `sing-box` |
-| **NaiveProxy (HTTP/2 TLS)** | **2.80 / 10.47** | 2.49 / 2.41 | — | — | — | **~4.3× faster**, full `UoT` support |
-| **Trojan + gRPC + TLS** | **2.80 / 10.45** | 1.40 / 1.92 | 1.55 / 2.47 | 1.45 / 2.23 | 1.63 / 2.09 | **~5.4× faster** over gRPC |
-| **VLESS + gRPC + TLS** | **2.78 / 9.99** | 1.74 / 2.22 | 1.68 / 2.62 | 1.54 / 2.06 | 1.75 / 2.16 | **~4.5× faster** over gRPC |
-| **VLESS + XHTTP + TLS** | **1.36 / 9.33** | 1.08 / 9.14 | 0.99 / 2.38 | — | 1.21 / 1.57 | **~73× lower p50** (`408 µs`, XMUX pool) |
-| **VMess + WS + TLS** | **3.47 / 7.87** | 3.18 / 6.55 | 2.07 / 4.28 | 2.16 / 4.45 | 2.85 / 2.91 | **~1.2–1.8× faster** |
-| **TUIC v5 (QUIC)** | **4.03 / 7.64** | 3.52 / 2.76 | — | 3.08 / 2.72 | — | **~2.8× faster** over QUIC |
-| **Hysteria 2 (QUIC)** | **3.30 / 6.84** | 2.59 / 3.21 | — | 3.19 / 3.88 | 1.22 / 0.55 | **~2.1× faster** (`13.6M` vs `52M` RSS) |
-| **VLESS + TLS + Vision** | **3.23 / 7.22** | 3.31 / 6.78 | 2.26 / 5.63 | 3.24 / 6.98 | 3.91 / 4.36 | 8-stream leader (`7.1M` RSS) |
-| **ShadowTLS v3** | **48.47 / 45.53** | — | — | — | — | Zero-copy `splice` (`5.8M` RSS) |
-| **VLESS (Plain)** | **25.31 / 30.97** | 25.25 / 30.89 | 8.66 / 16.90 | — | 4.24 / 5.27 | `5.4M` vs `42.4M` RSS |
-
----
-
-<p align="center">
-  <img src="./assets/readme/section-protocols.en.svg" width="100%" alt="03 — Protocol Stack, Routing & Data Pipeline">
+  <img src="./assets/readme/section-protocols.en.svg" width="100%" alt="02 — Protocol Stack, Routing & Data Pipeline">
 </p>
 
 <p align="center">
@@ -133,7 +93,7 @@ Complete documentation — architecture, configuration schema, protocol specific
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-cli.en.svg" width="100%" alt="04 — Command-Line Interface (CLI) & Compatibility">
+  <img src="./assets/readme/section-cli.en.svg" width="100%" alt="03 — Command-Line Interface (CLI) & Compatibility">
 </p>
 
 <p align="center">
@@ -175,7 +135,7 @@ tachyon-core generate tls-keypair example.com -m 12               # self-signed 
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-releases.en.svg" width="100%" alt="05 — Release Builds, Target Platforms & Installation">
+  <img src="./assets/readme/section-releases.en.svg" width="100%" alt="04 — Release Builds, Target Platforms & Installation">
 </p>
 
 Prebuilt static binaries with zero external dependencies (`musl`, `strip = "symbols"`, as well as `.ipk` packages for `opkg` and `.apk` packages for OpenWrt 24.10+/SNAPSHOT) are published on the **[Releases](https://github.com/Dushnilin/tachyon-core/releases/latest)** page alongside `SHA256SUMS`:
@@ -200,7 +160,7 @@ Prebuilt static binaries with zero external dependencies (`musl`, `strip = "symb
 
 ```bash
 ARCH="aarch64"
-VER="v0.3.1"
+VER="v0.7.7"
 wget -O /tmp/tachyon-core.tar.gz "https://github.com/Dushnilin/tachyon-core/releases/download/${VER}/tachyon-core-${ARCH}-${VER}.tar.gz"
 tar -xzf /tmp/tachyon-core.tar.gz -C /usr/bin/
 mv -f "/usr/bin/tachyon-core-${ARCH}-${VER}" /usr/bin/tachyon-core 2>/dev/null || true
@@ -211,7 +171,7 @@ chmod +x /usr/bin/tachyon-core
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-roadmap.en.svg" width="100%" alt="06 — Roadmap, Support & License">
+  <img src="./assets/readme/section-roadmap.en.svg" width="100%" alt="05 — Roadmap, Support & License">
 </p>
 
 | Phase | Development Area | Status |

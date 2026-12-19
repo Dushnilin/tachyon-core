@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/readme/metrics-board.en.svg" width="100%" alt="Key engineering metrics of tachyon-core v0.7.7: 6.0 MiB idle RSS, 75.9 ms cold start, 0.00 ms GC pauses, 66.3 Gbps direct throughput, 52/52 OK in matrix, 13.1 MiB static musl binary">
+  <img src="./assets/readme/metrics-board.en.svg" width="100%" alt="Key engineering metrics of tachyon-core v0.7.7: 6.0 MiB idle RSS, 75.9 ms cold start, 0.00 ms GC pauses, 66.3 Gbps direct throughput, 219/228 wins across all 5 metrics (312/312 OK), 13.1 MiB static musl binary">
 </p>
 
 **tachyon-core** is an independent, high-performance network routing, tunneling, and traffic-shaping core for routers, servers, desktops, and mobile systems, written from scratch in 100% pure **Rust (Edition 2024)** with zero Go or C/C++ code. It supports standard JSON configuration schemas and CLI subcommands (`check -c`, `version`, `run`, `generate`, `rule-set`, `tools`) for drop-in operation in existing OpenWrt environments without the Go runtime or garbage collector.

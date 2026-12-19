@@ -2,7 +2,7 @@
      width="1200" height="200" viewBox="0 0 1200 200"
      role="img" aria-labelledby="title desc">
   <title id="title">Key Engineering Metrics of tachyon-core v0.7.7</title>
-  <desc id="desc">Measured highlights of tachyon-core v0.7.7: 6.0 MiB idle RSS, 75.9 ms cold start, 0.00 ms GC pauses, 66.3 Gbps direct transit throughput, 52/52 protocols OK across all 6 matrices (31/39 desktop wins), and a 13.1 MiB static musl binary.</desc>
+  <desc id="desc">Measured highlights of tachyon-core v0.7.7: 6.0 MiB idle RSS, 75.9 ms cold start, 0.00 ms GC pauses, 66.3 Gbps direct transit throughput, 219/228 wins across all 5 metrics (312/312 OK), and a 13.1 MiB static musl binary.</desc>
 
   <rect width="1200" height="200" rx="16" fill="#141415"/>
   <rect x="0.5" y="0.5" width="1199" height="199" rx="15.5" fill="none" stroke="#2e2e32" stroke-width="1"/>
@@ -56,11 +56,11 @@
   <g transform="translate(840, 20)">
     <rect x="0" y="0" width="164" height="160" rx="12" fill="#19191b" stroke="#2e2e32" stroke-width="1"/>
     <rect x="16" y="16" width="76" height="24" rx="6" fill="#232325"/>
-    <text x="54" y="32" text-anchor="middle" fill="#ededed" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="500">52 / 52</text>
-    <text x="16" y="68" fill="#ededed" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="500">Matrix OK</text>
-    <text x="16" y="92" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">31/39 on desktop</text>
-    <text x="16" y="112" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">25/36 inbound RTT40</text>
-    <text x="16" y="142" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">0 fails of 312</text>
+    <text x="54" y="32" text-anchor="middle" fill="#ededed" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="500">219 / 228</text>
+    <text x="16" y="68" fill="#ededed" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="500">Matrix Wins</text>
+    <text x="16" y="92" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">37/39 filogic830 RTT40</text>
+    <text x="16" y="112" fill="#a1a1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="400">38/39 desktop RTT0</text>
+    <text x="16" y="142" fill="#85858b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400">312/312 OK · 5 metrics</text>
   </g>
 
   <!-- Card 6: Static Binary (164px) -->

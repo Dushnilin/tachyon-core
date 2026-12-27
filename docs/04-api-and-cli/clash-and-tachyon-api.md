@@ -470,7 +470,7 @@ Query-параметр `?level=` принимает `trace`, `debug`, `info`, `w
 | `GET`, `POST` | `/tachyon/failover` | Статус и возврат primary/backup групп (`POST /tachyon/failover/restore`), включая `last_switch` для `priority` |
 | `GET` | `/tachyon/memory` | RSS, VM, доступная ОЗУ системы, уровень давления памяти и размеры кэшей |
 | `POST` | `/tachyon/memory/trim` | Принудительная очистка кэшей и пулов буферов |
-| `GET`, `DELETE` | `/tachyon/flight` | Кольцевой журнал последних 128 завершённых/ошибочных соединений |
+| `GET`, `DELETE` | `/tachyon/flight` | Кольцевой журнал последних 256 завершённых/ошибочных соединений (+ отдельное кольцо на 128 для `block`/`reject`) |
 | `GET`, `POST` | `/tachyon/leak` | Аудит маршрутов IPv4, IPv6, WebRTC STUN и DNS на утечки в `direct` |
 | `GET` | `/tachyon/health` | Консолидированный срез здоровья и телеметрии ядра |
 | `GET` | `/tachyon/anomalies` | Хосты с аномально высокой долей ошибок за последние 5 минут |
@@ -529,18 +529,23 @@ curl -X POST -H "Authorization: Bearer mysecret" http://127.0.0.1:9090/tachyon/r
 | `names` | Да | - | Массив тегов аутбаундов или групп. |
 | `url` | Нет | `https://www.gstatic.com/generate_204` | Целевой HTTP/HTTPS URL. |
 | `timeout` | Нет | `5000` | Таймаут в мс (ограничивается `100..=30000`). |
+| `record_health` | Нет | `true` (или `!ephemeral`) | Записывать ли результат в историю задержек и `urltest`. |
+| `expected_status` | Нет | - | Ожидаемый HTTP-статус или диапазоны (число `200`, строка `"200..399,204"`, либо массив). Если получен другой код — возвращается ошибка (`reason: "unexpected http status <code>"`, `http_status: <code>`). |
+| `min_body_bytes` | Нет | `0` | Минимальный объём тела ответа в байтах (`0..=262144`). При значении `> 0` выполняется `GET` с `Accept-Encoding: identity` и проверяется чтение указанного числа байт. |
+
+В каждой записи ответа возвращается `http_status` (если сервер прислал HTTP status line) и `body_bytes` (если задан `min_body_bytes > 0`). Для групповых тегов (`Selector`/`URLTest`) при наличии кэшированной задержки возвращается последнее известное значение группы; для точной проверки конкретного узла передавайте тег leaf-аутбаунда.
 
 ```bash
 curl -X POST http://127.0.0.1:9090/tachyon/delay-batch \
   -H "Authorization: Bearer mysecret" \
   -H "Content-Type: application/json" \
-  -d '{"names":["de-vless","nl-hy2","auto"],"timeout":4000}'
+  -d '{"names":["de-vless","nl-hy2","auto"],"timeout":4000,"expected_status":"200..399"}'
 ```
 
 ```json
 {
   "results": {
-    "de-vless": { "delay": 38 },
+    "de-vless": { "delay": 38, "http_status": 204 },
     "nl-hy2": { "message": "Timeout" },
     "auto": { "delay": 38 }
   }
@@ -869,14 +874,21 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
 
 ### `GET|DELETE /tachyon/flight`
 
-Кольцевой журнал последних `128` закрытых или завершившихся ошибкой соединений (flight recorder).
+Кольцевой журнал закрытых и завершившихся ошибкой соединений (flight recorder): основное кольцо хранит последние `256` записей, а записи `block` / `reject` пишутся в отдельное кольцо на `128` записей, чтобы фоновая блокировка телеметрии и рекламы не вытесняла реальные события `direct` и прокси.
 
 - `GET /tachyon/flight` поддерживает query-параметры:
   - `only_failed=1|true|yes`: только ошибочные соединения;
   - `outbound=<tag>`: фильтр по тегу аутбаунда;
-  - `limit=<1..128>`: максимум возвращаемых записей (по умолчанию `128`).
-  Каждая запись содержит `id`, `timestamp_ms`, `network`, `inbound`, `source`, `host`, `destination`, `outbound`, `rule`, `upload`, `download`, `duration_ms`, `status`, `error_kind`, `error_detail`, `dial_ms`, `ttfb_ms`.
-- `DELETE /tachyon/flight`: очищает журнал и возвращает `{"cleared": N}`.
+  - `exclude_outbound=<tag1,tag2>`: исключить указанные теги (`outbound` или `leaf_outbound`);
+  - `include_blocked=0|false|no`: не включать отдельное кольцо `block`/`reject` (по умолчанию `true`);
+  - `inbound=<tag>`: фильтр по тегу инбаунда;
+  - `host=<substr>`: подстрока в `host` или `destination`;
+  - `auth_user=<user>`: фильтр по пользователю;
+  - `since_ms=<unix_ms>`: только записи не старше указанной метки времени;
+  - `limit=<1..256>`: максимум возвращаемых записей (по умолчанию `128`).
+  Каждая запись содержит `id`, `timestamp_ms`, `network`, `inbound`, `source`, `host`, `destination`, `outbound`, `leaf_outbound`, `rule`, `stage`, `auth_user`, `resolved_ips`, `dns_upstream`, `upload`, `download`, `duration_ms`, `status`, `error_kind`, `error_detail`, `dial_ms`, `ttfb_ms`, `desync_strategy`. В ответе также присутствуют `total_in_ring`, `main_ring_total`, `blocked_ring_total`.
+  Возможные значения `status`: `completed`, `error`, `dial_failed`, `rejected`, `closed_by_api`, `zero_transfer`. Значение `zero_transfer` с пустым `error_kind` означает, что TCP-соединение открылось и закрылось чистым FIN/EOF без передачи данных в обе стороны (например, спекулятивный preconnect клиента или проверка порта), и само по себе не является сбросом RST или таймаутом.
+- `DELETE /tachyon/flight`: очищает оба кольца журнала и возвращает `{"cleared": N}`.
 
 ### `GET|POST /tachyon/leak`
 
@@ -898,12 +910,14 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
 
 ### `GET /tachyon/anomalies`
 
-Возвращает до 32 хостов с высокой долей сбоев подключения за скользящее 5-минутное окно (`window_secs`).
+Возвращает до 32 конечных точек `(host, port, network)` с высокой долей сбоев подключения за скользящее 5-минутное окно (`window_secs`). Разные порты и протоколы одного хоста (например, `f-droid.org:81/tcp` и `f-droid.org:443/tcp`) учитываются раздельно.
 
 | Query-параметр | По умолчанию | Описание |
 |---|---|---|
-| `min_failures` | `3` (минимум `1`) | Минимальное число ошибок по хосту. |
+| `min_failures` | `3` (минимум `1`) | Минимальное число ошибок по конечной точке. |
 | `min_rate_pct` | `50` (`1..=100`) | Минимальный процент ошибок от общего числа попыток. |
+| `port`, `ports` | - | Фильтр по одному или нескольким портам (через запятую, например `ports=80,443`). |
+| `network` | - | Фильтр по транспортному протоколу (`tcp` или `udp`). |
 
 ```json
 {
@@ -912,6 +926,8 @@ curl -X POST http://127.0.0.1:9090/tachyon/dns-check \
   "hosts": [
     {
       "host": "unreachable.example",
+      "port": 443,
+      "network": "tcp",
       "ok_count": 0,
       "fail_count": 5,
       "fail_rate_pct": 100,

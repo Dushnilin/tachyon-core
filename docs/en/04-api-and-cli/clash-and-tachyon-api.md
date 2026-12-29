@@ -472,7 +472,7 @@ All native routes accept an optional trailing `/` (for example, `/tachyon/health
 | `GET`, `POST` | `/tachyon/failover` | Status and restore of primary/backup groups (`POST /tachyon/failover/restore`), including `last_switch` for `priority` |
 | `GET` | `/tachyon/memory` | RSS, VM, available system RAM, memory pressure level, and cache sizes |
 | `POST` | `/tachyon/memory/trim` | Force-purge caches and buffer pools |
-| `GET`, `DELETE` | `/tachyon/flight` | Ring log of the last 128 completed/failed connections |
+| `GET`, `DELETE` | `/tachyon/flight` | Ring log of the last 256 completed/failed connections (+ separate 128-entry ring for `block`/`reject`) |
 | `GET`, `POST` | `/tachyon/leak` | Audit IPv4, IPv6, WebRTC STUN, and DNS routes for `direct` leaks |
 | `GET` | `/tachyon/health` | Consolidated core health and telemetry snapshot |
 | `GET` | `/tachyon/anomalies` | Hosts with anomalously high error rates over the last 5 minutes |
@@ -531,18 +531,23 @@ Measures latency for a list of outbounds in parallel (up to `64` concurrent prob
 | `names` | Yes | - | Array of outbound or group tags. |
 | `url` | No | `https://www.gstatic.com/generate_204` | Target HTTP/HTTPS URL. |
 | `timeout` | No | `5000` | Timeout in ms (clamped to `100..=30000`). |
+| `record_health` | No | `true` (or `!ephemeral`) | Whether to record the result in latency history and `urltest`. |
+| `expected_status` | No | - | Expected HTTP status or ranges (number `200`, string `"200..399,204"`, or array). If another status is returned, reports an error (`reason: "unexpected http status <code>"`, `http_status: <code>`). |
+| `min_body_bytes` | No | `0` | Minimum response body size in bytes (`0..=262144`). When `> 0`, performs a `GET` with `Accept-Encoding: identity` and verifies reading at least that many bytes. |
+
+Each result entry returns `http_status` (when the server sent an HTTP status line) and `body_bytes` (when `min_body_bytes > 0` is set). For group tags (`Selector`/`URLTest`), if a cached latency is available, the group's last known value is returned; pass a leaf outbound tag to probe a specific node directly.
 
 ```bash
 curl -X POST http://127.0.0.1:9090/tachyon/delay-batch \
   -H "Authorization: Bearer mysecret" \
   -H "Content-Type: application/json" \
-  -d '{"names":["de-vless","nl-hy2","auto"],"timeout":4000}'
+  -d '{"names":["de-vless","nl-hy2","auto"],"timeout":4000,"expected_status":"200..399"}'
 ```
 
 ```json
 {
   "results": {
-    "de-vless": { "delay": 38 },
+    "de-vless": { "delay": 38, "http_status": 204 },
     "nl-hy2": { "message": "Timeout" },
     "auto": { "delay": 38 }
   }
@@ -871,14 +876,21 @@ Possible `(status, advice)` pairs:
 
 ### `GET|DELETE /tachyon/flight`
 
-Ring log of the last `128` closed or failed connections (flight recorder).
+Ring log of closed and failed connections (flight recorder): the main ring stores the last `256` entries, while `block` / `reject` entries are written to a separate `128`-entry ring so background telemetry and ad blocking do not evict real `direct` and proxy events.
 
 - `GET /tachyon/flight` supports query parameters:
   - `only_failed=1|true|yes`: failed connections only;
   - `outbound=<tag>`: filter by outbound tag;
-  - `limit=<1..128>`: maximum entries returned (default `128`).
-  Each entry contains `id`, `timestamp_ms`, `network`, `inbound`, `source`, `host`, `destination`, `outbound`, `rule`, `upload`, `download`, `duration_ms`, `status`, `error_kind`, `error_detail`, `dial_ms`, `ttfb_ms`.
-- `DELETE /tachyon/flight`: clears the log and returns `{"cleared": N}`.
+  - `exclude_outbound=<tag1,tag2>`: exclude specified tags (`outbound` or `leaf_outbound`);
+  - `include_blocked=0|false|no`: exclude the separate `block`/`reject` ring (default `true`);
+  - `inbound=<tag>`: filter by inbound tag;
+  - `host=<substr>`: substring match in `host` or `destination`;
+  - `auth_user=<user>`: filter by user;
+  - `since_ms=<unix_ms>`: only entries at or after the specified timestamp;
+  - `limit=<1..256>`: maximum entries returned (default `128`).
+  Each entry contains `id`, `timestamp_ms`, `network`, `inbound`, `source`, `host`, `destination`, `outbound`, `leaf_outbound`, `rule`, `stage`, `auth_user`, `resolved_ips`, `dns_upstream`, `upload`, `download`, `duration_ms`, `status`, `error_kind`, `error_detail`, `dial_ms`, `ttfb_ms`, `desync_strategy`. The response also includes `total_in_ring`, `main_ring_total`, and `blocked_ring_total`.
+  Possible `status` values: `completed`, `error`, `dial_failed`, `rejected`, `closed_by_api`, `zero_transfer`. A `zero_transfer` status with an empty `error_kind` means the TCP connection opened and closed with a clean FIN/EOF without data transfer in either direction (for example, a speculative client preconnect or a port check), and is not itself an RST reset or timeout.
+- `DELETE /tachyon/flight`: clears both log rings and returns `{"cleared": N}`.
 
 ### `GET|POST /tachyon/leak`
 
@@ -900,12 +912,14 @@ Unified state snapshot for monitoring systems and dashboards:
 
 ### `GET /tachyon/anomalies`
 
-Returns up to 32 hosts with high connection failure rates over a sliding 5-minute window (`window_secs`).
+Returns up to 32 `(host, port, network)` endpoints with high connection failure rates over a sliding 5-minute window (`window_secs`). Different ports and protocols of the same host (for example, `f-droid.org:81/tcp` and `f-droid.org:443/tcp`) are tracked separately.
 
 | Query Parameter | Default | Description |
 |---|---|---|
-| `min_failures` | `3` (minimum `1`) | Minimum number of failures for a host. |
+| `min_failures` | `3` (minimum `1`) | Minimum number of failures for an endpoint. |
 | `min_rate_pct` | `50` (`1..=100`) | Minimum failure percentage out of total attempts. |
+| `port`, `ports` | - | Filter by one or more comma-separated ports (for example, `ports=80,443`). |
+| `network` | - | Filter by transport protocol (`tcp` or `udp`). |
 
 ```json
 {
@@ -914,6 +928,8 @@ Returns up to 32 hosts with high connection failure rates over a sliding 5-minut
   "hosts": [
     {
       "host": "unreachable.example",
+      "port": 443,
+      "network": "tcp",
       "ok_count": 0,
       "fail_count": 5,
       "fail_rate_pct": 100,

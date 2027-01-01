@@ -14,6 +14,8 @@
 * Усилен адаптивный режим `desync` (учёт переупорядоченных сегментов в `conntrack`, `.bin`-нагрузки, защита от самоблокировки IP, fallback на проверенные Edge IP для фронтенда).
 * Исправлены импорт подписок (`HTTP 404`/`429` retry, сохранение cookies `Set-Cookie`, разбор `loopback`-балансировщиков Xray, `tailscale://`, `globalprotect://`, короткая форма `tg://`, `amnezia-ssxray`), совместимость с FPTN-токенами (`servers`, `censorship_zone_servers`, `censored_zone_servers`, `ip`, порт `443`, дедупликация, `obfs`/`sni_reality`).
 * Исправлены `AnyTLS` throughput-выбор в `urltest` (`#112`), `allow_local_inbound_targets` (`#113`), отслеживание изменений локальных наборов правил на диске в `reload-plan` и горячая перепроверка маршрутов в `PUT /configs`.
+* Профиль XHTTP HTTP/2 приведён к параметрам Chromium (Chrome 159): порядок и значения стартовых `SETTINGS` (`[1, 2, 4, 6]`: `65536`, `0`, `6291456`, `262144` при нормальном давлении памяти и RAM выше 512 MiB), укрупнённый порог отправки `WINDOW_UPDATE` (`window/2` для XHTTP через настраиваемый `window_update_denominator` при сохранении `window/16` для gRPC) и согласованные заголовки Chrome 159 / отсутствие `sec-ch-ua*` для Firefox 149.
+* На принятых TPROXY TCP-сокетах в Linux включён `TCP_QUICKACK` для снижения задержек мелких интерактивных пакетов.
 
 ## 0.7.8-rc.2
 
